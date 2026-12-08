@@ -284,6 +284,7 @@
                 <h2 class="section__title">{{ site_content.services_section_title if site_content and site_content.services_section_title else 'Professional cleaning tailored to every space \u2014 from your home to your business.' }}</h2>
             </div>
 
+            <noscript><style>#services-skeleton{display:none!important}#services-real{display:grid!important}</style></noscript>
             <!-- Skeleton cards shown while page loads -->
             <div class="services__grid skeleton-grid" id="services-skeleton" style="grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); margin-top: 1.25rem;" aria-hidden="true">
                 <div class="skeleton-card"><span class="skeleton skeleton--title"></span><span class="skeleton skeleton--text"></span><span class="skeleton skeleton--text" style="width:40%"></span><span class="skeleton skeleton--btn" style="margin-top:0.75rem;width:100%;"></span></div>
@@ -292,34 +293,34 @@
 
             <div class="services__grid" data-animate="fade-in" style="grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin-top: 1.25rem; display:none;" id="services-real">
                 <article class="service-card service-card--featured">
-                    <div class="service-card__accent" style="background: linear-gradient(135deg, #16a34a, #22c55e);"></div>
+                    <div class="service-card__accent service-card__accent--green"></div>
                     <div class="service-card__body">
-                        <div class="service-card__icon-wrap" style="background: rgba(22,163,74,0.1);">
+                        <div class="service-card__icon-wrap service-card__icon-wrap--green">
                             <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
                         </div>
                         <h3 class="service-card__title">One-Time Services</h3>
                         <p class="service-card__description">Deep cleans, move-in/move-out, post-build and one-off specialist jobs.</p>
                         <p class="service-card__count"><span>{{ one_time_services|length }}</span> service{{ 's' if one_time_services|length != 1 else '' }} available</p>
-                        <div style="display:flex;gap:0.5rem;margin-top:auto;">
-                            <a class="button button--primary" href="{{ url_for('services_page') }}#one-time" style="flex:1;justify-content:center;">Book One-Time &rarr;</a>
-                            <button class="button button--ghost svc-share-btn" data-svc-url="/services" data-svc-name="One-Time Cleaning Services" aria-label="Share One-Time Services" title="Share" style="padding:0 0.75rem;">
+                        <div class="service-card__actions">
+                            <a class="button button--primary service-card__cta" href="{{ url_for('services_page') }}#one-time">View one-time services</a>
+                            <button class="button button--ghost svc-share-btn" data-svc-url="/services" data-svc-name="One-Time Cleaning Services" aria-label="Share One-Time Services" title="Share">
                                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
                             </button>
                         </div>
                     </div>
                 </article>
                 <article class="service-card service-card--featured">
-                    <div class="service-card__accent" style="background: linear-gradient(135deg, #2563eb, #3b82f6);"></div>
+                    <div class="service-card__accent service-card__accent--blue"></div>
                     <div class="service-card__body">
-                        <div class="service-card__icon-wrap" style="background: rgba(37,99,235,0.1);">
+                        <div class="service-card__icon-wrap service-card__icon-wrap--blue">
                             <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
                         </div>
                         <h3 class="service-card__title">Contract Services</h3>
                         <p class="service-card__description">Recurring plans with weekly, fortnightly, and monthly options.</p>
                         <p class="service-card__count"><span>{{ contract_services|length }}</span> plan{{ 's' if contract_services|length != 1 else '' }} available</p>
-                        <div style="display:flex;gap:0.5rem;margin-top:auto;">
-                            <a class="button button--primary" href="{{ url_for('services_page') }}#contract-based" style="flex:1;justify-content:center;background:#2563eb;border-color:#2563eb;">View Plans &rarr;</a>
-                            <button class="button button--ghost svc-share-btn" data-svc-url="/services" data-svc-name="Contract Cleaning Plans" aria-label="Share Contract Services" title="Share" style="padding:0 0.75rem;">
+                        <div class="service-card__actions">
+                            <a class="button button--primary service-card__cta" href="{{ url_for('services_page') }}#contract-based">View contract plans</a>
+                            <button class="button button--ghost svc-share-btn" data-svc-url="/services" data-svc-name="Contract Cleaning Plans" aria-label="Share Contract Services" title="Share">
                                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
                             </button>
                         </div>
@@ -328,7 +329,7 @@
             </div><!-- #services-real -->
 
             <div class="drawer-toggle" data-animate="fade-in">
-                <a class="button button--primary" href="{{ url_for('services_page') }}"> Browse from Full Services Catalog</a>
+                <a class="button button--secondary" href="{{ url_for('services_page') }}">Browse all services</a>
             </div>
         </section>
         <script>
@@ -452,12 +453,12 @@
         {% set tz_title = tz.title if tz and tz.title else 'TRI-ZONAL™ SYSTEM' %}
         {% set tz_desc = tz.description if tz and tz.description else 'Our professional cleaners follow a unique colour-coded system designed to deliver consistent, excellent results every visit.' %}
         {% set tz_zones = tz.zones if tz and tz.zones else {} %}
-        <section class="panel tri-zonal-section" id="tri-zonal-teaser" data-home-section="tri_zonal" style="background:#fff; padding:4rem 2rem;">
+        <section class="panel tri-zonal-section" id="tri-zonal-teaser" data-home-section="tri_zonal">
             <div class="tri-zonal-grid">
                 <div>
                     <p class="section__eyebrow">Our Cleaning Method</p>
                     <h2 class="section__title">{{ tz_title }}</h2>
-                    <p style="line-height:1.75; color:#4b5563; margin:1rem 0 1.5rem;">{{ tz_desc }}</p>
+                    <p class="tri-zonal-section__desc">{{ tz_desc }}</p>
                     <div style="display:flex; gap:0.6rem; flex-wrap:wrap; margin-bottom:1.5rem;">
                         <span style="background:#dc2626; color:#fff; padding:0.3rem 0.75rem; border-radius:0.3rem; font-size:0.82rem; font-weight:700;">{{ tz_zones.red.name if tz_zones and tz_zones.red and tz_zones.red.name else 'Red Zones' }}</span>
                         <span style="background:#15803d; color:#fff; padding:0.3rem 0.75rem; border-radius:0.3rem; font-size:0.82rem; font-weight:700;">{{ tz_zones.green.name if tz_zones and tz_zones.green and tz_zones.green.name else 'Green Zones' }}</span>
@@ -649,10 +650,9 @@
             <style>
             .careers-howto { display: flex; flex-wrap: wrap; gap: 0.75rem 1.5rem; align-items: center; margin-top: 1rem; font-size: 0.95rem; color: var(--text-secondary); line-height: 1.6; }
             .careers-howto a, .careers-howto .link-button { color: #15803d; font-weight: 600; text-decoration: underline; font-size: inherit; }
-            .careers-card__actions { display: flex; gap: 0.5rem; margin-top: 1.5rem; }
+            .careers-card__actions { display: flex; gap: 0.5rem; margin-top: auto; padding-top: 1rem; }
             .careers-card__apply { flex: 1; justify-content: center; }
-            .careers-card__details { display: inline-block; margin-top: 0.75rem; color: #15803d; font-weight: 600; font-size: 0.92rem; text-decoration: underline; }
-            .careers-card .job-share-btn { padding: 0 0.75rem; }
+            .careers-card__details { display: inline-flex; align-items: center; align-self: flex-start; min-height: 44px; color: #15803d; font-weight: 600; font-size: 0.9375rem; text-decoration: underline; text-underline-offset: 0.2em; }
             .careers-card__title-link { color: inherit; text-decoration: none; }
             .careers-card__title-link:hover, .careers-card__title-link:focus-visible { text-decoration: underline; }
             .careers-empty { background: #fff; border-radius: var(--radius-large); padding: 2rem; box-shadow: var(--shadow-soft); max-width: 640px; }
@@ -742,16 +742,16 @@
                         <p class="section__eyebrow">{{ site_content.faqs_eyebrow if site_content and site_content.faqs_eyebrow else 'Got Questions?' }}</p>
                         <h2 class="section__title">{{ site_content.faqs_title if site_content and site_content.faqs_title else 'Frequently Asked Questions' }}</h2>
                         <p class="faq-intro__desc">{{ site_content.faqs_subtitle if site_content and site_content.faqs_subtitle else "Everything you need to know about our cleaning services. Can't find what you're looking for? Feel free to contact us." }}</p>
-                        <div class="faq-intro__stats">
+                        <dl class="faq-intro__stats">
                             <div class="faq-stat">
-                                <span class="faq-stat__number">{{ faqs|length }}</span>
-                                <span class="faq-stat__label">Answers</span>
+                                <dt class="faq-stat__label">Answers</dt>
+                                <dd class="faq-stat__number">{{ faqs|length }}</dd>
                             </div>
-                            <div class="faq-stat">
-                                <span class="faq-stat__number">24/7</span>
-                                <span class="faq-stat__label">Support</span>
+                            <div class="faq-stat faq-stat--hours">
+                                <dt class="faq-stat__label">Opening hours</dt>
+                                <dd class="faq-stat__text">{{ contact_hours }}</dd>
                             </div>
-                        </div>
+                        </dl>
                         <button type="button" class="faq-cta" id="openChatFromFaq">
                             <span>Still have questions? Chat with us!</span>
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -818,10 +818,7 @@
                     <div class="contact__card" data-animate="reveal">
                         <h3>Your Review Matters</h3>
                         <p>If you're an existing customer, your review will be published immediately. New reviewers will be verified by our team.</p>
-                        <a href="https://g.page/r/CTMqHBkwbRbNEAI/review" target="_blank" rel="noopener noreferrer"
-                           style="display:inline-flex;align-items:center;gap:0.5rem;margin-top:1rem;padding:0.65rem 1.25rem;background:#fff;color:#1a73e8;border:2px solid #1a73e8;border-radius:8px;font-weight:700;font-size:0.9rem;text-decoration:none;transition:background 0.15s,color 0.15s;"
-                           onmouseover="this.style.background='#1a73e8';this.style.color='#fff';"
-                           onmouseout="this.style.background='#fff';this.style.color='#1a73e8';">
+                        <a class="button button--secondary contact__google-btn" href="https://g.page/r/CTMqHBkwbRbNEAI/review" target="_blank" rel="noopener noreferrer">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
                             Leave a Google Review
                         </a>
@@ -880,7 +877,7 @@
                     <li><a href="/terms-of-service">Terms &amp; Conditions</a></li>
                     <li><a href="#careers">Join the Team</a></li>
                     <li><a href="/leave-a-review">Leave a Review</a></li>
-                    <li><a href="https://g.page/r/CTMqHBkwbRbNEAI/review" target="_blank" rel="noopener noreferrer">⭐ Google Review</a></li>
+                    <li><a href="https://g.page/r/CTMqHBkwbRbNEAI/review" target="_blank" rel="noopener noreferrer" class="footer__link-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>Google Review</a></li>
                 </ul>
             </div>
             <div class="footer__col">
@@ -942,12 +939,10 @@
         </div>
         <div class="footer__bottom">
             <p>&copy; <span id="year"></span> {{ company_name }}. All rights reserved.</p>
-            <p style="margin-top:0.5rem; font-size:0.8rem;">
-                <a href="/privacy-policy" style="color:inherit; opacity:0.7; text-decoration:underline;">Privacy Policy</a>
-                &nbsp;·&nbsp;
-                <a href="/terms-of-service" style="color:inherit; opacity:0.7; text-decoration:underline;">Terms &amp; Conditions</a>
-                &nbsp;·&nbsp;
-                <a href="/cookie-policy" style="color:inherit; opacity:0.7; text-decoration:underline;">Cookie Policy</a>
+            <p class="footer__legal">
+                <a href="/privacy-policy">Privacy Policy</a>
+                <a href="/terms-of-service">Terms &amp; Conditions</a>
+                <a href="/cookie-policy">Cookie Policy</a>
             </p>
         </div>
     </footer>
@@ -1604,7 +1599,7 @@
                             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
                         </svg>
                     </div>
-                    <h3>Hi there! 👋</h3>
+                    <h3>Hi there!</h3>
                     <p id="chatGreeting">How can we help you today?</p>
                     <p style="font-size:0.78rem;color:#9ca3af;margin:0.5rem 0 0;">Typically replies in seconds</p>
                 </div>

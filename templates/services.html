@@ -44,8 +44,8 @@
         </script>
 
         <main>
-            <div style="padding:1rem 1.5rem 0;">
-                <a href="{{ url_for('index') }}" style="display:inline-flex;align-items:center;gap:0.35rem;color:var(--brand-green-dark,#15803d);font-weight:600;font-size:0.9rem;text-decoration:none;">
+            <div class="back-link-bar">
+                <a class="back-link" href="{{ url_for('index') }}">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
                     Back to Home
                 </a>
@@ -60,7 +60,7 @@
 
             <!-- Hero / intro -->
             {% set hero_bg_url = (services_hero_bg | media_url) if services_hero_bg else '' %}
-            <section class="services-hero"{% if hero_bg_url %} style="background-image: linear-gradient(135deg, rgba(10,20,40,0.82) 0%, rgba(0,80,60,0.72) 100%), url('{{ hero_bg_url }}'); background-size: cover; background-position: center;"{% endif %}>
+            <section class="services-hero{% if hero_bg_url %} services-hero--photo{% endif %}"{% if hero_bg_url %} style="--services-hero-image:url('{{ hero_bg_url }}');"{% endif %}>
                 <div class="services-hero__inner">
                     <p class="section__eyebrow">Our Services</p>
                     <h1 class="services-hero__title">Professional cleaning<br>for every need</h1>
@@ -101,9 +101,9 @@
                             <h3 class="service-card__name">{{ service.name }}</h3>
                             <p class="service-card__description">{{ (service.short_description or service.description or '')[:120] }}{% if (service.short_description or service.description or '')|length > 120 %}…{% endif %}</p>
                             <p class="service-card__price">{{ price_label }}</p>
-                            <div style="display:flex;gap:0.5rem;margin-top:0.5rem;">
-                                <a class="button button--primary svc-btn" href="/services/{{ service.id }}" style="flex:1;justify-content:center;">Read More<span class="sr-only"> about {{ service.name }}</span></a>
-                                <button class="button button--ghost svc-share-btn" data-svc-url="/services/{{ service.id }}" data-svc-name="{{ service.name }}" aria-label="Share {{ service.name }}" title="Share" style="padding:0 0.75rem;">
+                            <div class="service-card__actions">
+                                <a class="button button--primary svc-btn" href="/services/{{ service.id }}">Read more<span class="sr-only"> about {{ service.name }}</span></a>
+                                <button class="button button--ghost svc-share-btn" data-svc-url="/services/{{ service.id }}" data-svc-name="{{ service.name }}" aria-label="Share {{ service.name }}" title="Share">
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
                                 </button>
                             </div>
@@ -145,9 +145,9 @@
                             </div>
                             {% endif %}
                             <p class="service-card__price">{{ price_label }}</p>
-                            <div style="display:flex;gap:0.5rem;margin-top:0.5rem;">
-                                <a class="button button--primary svc-btn" href="/services/{{ service.id }}" style="flex:1;justify-content:center;">Read More<span class="sr-only"> about {{ service.name }}</span></a>
-                                <button class="button button--ghost svc-share-btn" data-svc-url="/services/{{ service.id }}" data-svc-name="{{ service.name }}" aria-label="Share {{ service.name }}" title="Share" style="padding:0 0.75rem;">
+                            <div class="service-card__actions">
+                                <a class="button button--primary svc-btn" href="/services/{{ service.id }}">Read more<span class="sr-only"> about {{ service.name }}</span></a>
+                                <button class="button button--ghost svc-share-btn" data-svc-url="/services/{{ service.id }}" data-svc-name="{{ service.name }}" aria-label="Share {{ service.name }}" title="Share">
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
                                 </button>
                             </div>
@@ -176,9 +176,9 @@
                             </div>
                             {% endif %}
                             <p class="service-card__price">{{ price_label }}</p>
-                            <div style="display:flex;gap:0.5rem;margin-top:0.5rem;">
-                                <a class="button button--primary svc-btn" href="/services/{{ service.id }}" style="flex:1;justify-content:center;">Read More<span class="sr-only"> about {{ service.name }}</span></a>
-                                <button class="button button--ghost svc-share-btn" data-svc-url="/services/{{ service.id }}" data-svc-name="{{ service.name }}" aria-label="Share {{ service.name }}" title="Share" style="padding:0 0.75rem;">
+                            <div class="service-card__actions">
+                                <a class="button button--primary svc-btn" href="/services/{{ service.id }}">Read more<span class="sr-only"> about {{ service.name }}</span></a>
+                                <button class="button button--ghost svc-share-btn" data-svc-url="/services/{{ service.id }}" data-svc-name="{{ service.name }}" aria-label="Share {{ service.name }}" title="Share">
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
                                 </button>
                             </div>

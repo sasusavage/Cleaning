@@ -35,37 +35,42 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <style>
         *, *::before, *::after { box-sizing: border-box; }
-        body { margin: 0; font-family: 'Inter', Arial, sans-serif; background: #f8fafc; color: #1f2937; }
+        body { margin: 0; font-family: 'Inter', Arial, sans-serif; background: var(--surface-alt); color: var(--text-primary); }
         a { color: inherit; text-decoration: none; }
 
         /* Nav */
         .blog-nav { background: #fff; border-bottom: 1px solid #e5e7eb; padding: 0.9rem 2rem; display: flex; align-items: center; gap: 1rem; }
-        .blog-nav__brand { font-weight: 800; font-size: 1.05rem; color: #16a34a; }
+        .blog-nav__brand { font-weight: 800; font-size: 1.05rem; color: #15803d; }
         .blog-nav__links { display: flex; gap: 1rem; margin-left: auto; font-size: 0.88rem; }
         .blog-nav__links a { color: #374151; opacity: 0.75; transition: opacity 0.15s; }
         .blog-nav__links a:hover { opacity: 1; }
 
         /* Hero */
-        .blog-hero { background: linear-gradient(135deg, #16a34a 0%, #15803d 100%); color: #fff; padding: 4rem 2rem 3rem; text-align: center; }
-        .blog-hero h1 { margin: 0 0 0.5rem; font-size: clamp(1.8rem, 4vw, 2.6rem); font-weight: 800; }
-        .blog-hero p { margin: 0; opacity: 0.88; font-size: 1.05rem; }
+        .blog-hero { background: var(--brand-navy); color: #fff; padding: clamp(3rem, 2rem + 4vw, 5rem) var(--section-pad-x); }
+        .blog-hero__inner { max-width: 1100px; margin: 0 auto; }
+        .blog-hero .section__eyebrow { color: #86efac; }
+        .blog-hero h1 { margin: 0 0 0.75rem; font-size: clamp(2rem, 1.4rem + 2.6vw, 3.25rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; }
+        .blog-hero p { margin: 0; color: rgba(255,255,255,0.82); font-size: 1.0625rem; max-width: 52ch; }
 
         /* Grid */
-        .blog-container { max-width: 1100px; margin: 0 auto; padding: 3rem 1.25rem 5rem; }
-        .blog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 2rem; }
+        .blog-container { max-width: 1100px; margin: 0 auto; padding: clamp(2.5rem, 2rem + 2vw, 4rem) var(--section-pad-x) 5rem; }
+        .blog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 1.5rem; }
 
         /* Card */
-        .blog-card { background: #fff; border-radius: 1rem; overflow: hidden; box-shadow: 0 1px 6px rgba(0,0,0,0.07); transition: transform 0.2s, box-shadow 0.2s; display: flex; flex-direction: column; }
-        .blog-card:hover { transform: translateY(-3px); box-shadow: 0 6px 20px rgba(0,0,0,0.10); }
-        .blog-card__img { width: 100%; height: 200px; object-fit: cover; display: block; background: #e5e7eb; }
-        .blog-card__img-placeholder { width: 100%; height: 200px; background: linear-gradient(135deg, #dcfce7, #bbf7d0); display: flex; align-items: center; justify-content: center; font-size: 2.5rem; }
-        .blog-card__body { padding: 1.25rem 1.25rem 1rem; flex: 1; display: flex; flex-direction: column; }
+        .blog-card { background: #fff; border: 1px solid var(--border); border-radius: var(--radius-large); overflow: hidden; box-shadow: var(--shadow-sm); transition: transform 0.18s ease, box-shadow 0.18s ease; display: flex; flex-direction: column; }
+        .blog-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+        .blog-card__img { width: 100%; aspect-ratio: 16 / 10; height: auto; object-fit: cover; display: block; background: var(--surface-alt); }
+        .blog-card__img-placeholder { width: 100%; aspect-ratio: 16 / 10; background: var(--brand-green-tint); display: flex; align-items: center; justify-content: center; color: var(--brand-green); }
+        .blog-card__body { padding: 1.5rem; flex: 1; display: flex; flex-direction: column; }
         .blog-card__tags { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.6rem; }
         .blog-card__tag { background: #dcfce7; color: #166534; font-size: 0.72rem; font-weight: 600; padding: 0.2rem 0.55rem; border-radius: 2rem; text-transform: uppercase; letter-spacing: 0.03em; }
-        .blog-card__title { font-size: 1.05rem; font-weight: 700; margin: 0 0 0.5rem; color: #111827; line-height: 1.4; }
-        .blog-card__excerpt { font-size: 0.88rem; color: #6b7280; line-height: 1.65; flex: 1; margin: 0 0 1rem; }
-        .blog-card__meta { font-size: 0.78rem; color: #6b7280; margin-bottom: 1rem; }
-        .blog-card__link { display: inline-flex; align-items: center; gap: 0.35rem; color: #15803d; font-weight: 600; font-size: 0.88rem; transition: gap 0.15s; }
+        .blog-card__title { font-size: 1.125rem; font-weight: 700; margin: 0 0 0.5rem; color: var(--text-primary); line-height: 1.35; letter-spacing: -0.01em; }
+        .blog-card__excerpt { font-size: 0.9375rem; color: var(--text-secondary); line-height: 1.6; flex: 1; margin: 0 0 1rem; }
+        .blog-card__meta { font-size: 0.8125rem; color: var(--text-muted); margin-bottom: 0.75rem; }
+        .blog-card__actions { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+        .blog-share-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 1px solid var(--border-strong); border-radius: var(--radius-button); background: #fff; color: var(--text-secondary); cursor: pointer; }
+        .blog-share-btn:hover { background: var(--surface-alt); color: var(--text-primary); }
+        .blog-card__link { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 44px; color: var(--brand-green-dark); font-weight: 600; font-size: 0.9375rem; transition: gap 0.15s; }
         .blog-card__link:hover { gap: 0.6rem; }
 
         /* Empty */
@@ -73,22 +78,25 @@
         .blog-empty h2 { font-size: 1.3rem; color: #374151; margin-bottom: 0.5rem; }
 
         /* Footer */
-        .blog-footer { text-align: center; padding: 2rem; font-size: 0.8rem; color: #6b7280; border-top: 1px solid #f3f4f6; }
+        .blog-footer { text-align: center; padding: 2rem; font-size: 0.875rem; color: var(--text-muted); border-top: 1px solid var(--border); background: #fff; }
         .blog-footer a { color: #15803d; text-decoration: underline; }
     </style>
 </head>
 <body>
     {% include 'nav.html' %}
 
-    <div style="max-width:1100px;margin:0 auto;padding:1rem 1.5rem 0;">
-        <a href="{{ url_for('index') }}" style="display:inline-flex;align-items:center;gap:0.35rem;color:var(--brand-green-dark,#15803d);font-weight:600;font-size:0.9rem;text-decoration:none;">
+    <div class="back-link-bar">
+        <a class="back-link" href="{{ url_for('index') }}">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
             Back to Home
         </a>
     </div>
     <header class="blog-hero">
-        <h1>Cleaning Tips &amp; News</h1>
-        <p>Expert advice, how-to guides and updates from the Done-Well team</p>
+        <div class="blog-hero__inner">
+            <p class="section__eyebrow">Blog</p>
+            <h1>Cleaning Tips &amp; News</h1>
+            <p>Expert advice, how-to guides and updates from the Done-Well team</p>
+        </div>
     </header>
 
     <main class="blog-container">
@@ -98,9 +106,9 @@
             <article class="blog-card">
                 <a href="/blog/{{ post.slug }}" aria-label="{{ post.title }}" tabindex="-1">
                     {% if post.image_path %}
-                    <img class="blog-card__img" src="/{{ post.image_path }}" alt="{{ post.image_alt or post.title }}" loading="lazy" decoding="async">
+                    <img class="blog-card__img" src="{{ post.image_path | media_url }}" alt="{{ post.image_alt or post.title }}" loading="lazy" decoding="async">
                     {% else %}
-                    <div class="blog-card__img-placeholder" aria-hidden="true">🧹</div>
+                    <div class="blog-card__img-placeholder" aria-hidden="true"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/><path d="M19 15l.8 1.9 1.9.8-1.9.8L19 20.5l-.8-1.9-1.9-.8 1.9-.8L19 15z"/></svg></div>
                     {% endif %}
                 </a>
                 <div class="blog-card__body">
@@ -119,9 +127,9 @@
                     {% if post.published_at %}
                     <p class="blog-card__meta">{{ post.published_at.strftime('%d %B %Y') if post.published_at and post.published_at.strftime is defined else post.published_at }}</p>
                     {% endif %}
-                    <div style="display:flex;align-items:center;gap:0.75rem;">
-                        <a class="blog-card__link" href="/blog/{{ post.slug }}">Read more<span class="sr-only"> about {{ post.title }}</span> →</a>
-                        <button class="blog-share-btn" data-blog-url="/blog/{{ post.slug }}" data-blog-title="{{ post.title }}" aria-label="Share {{ post.title }}" title="Share" style="background:none;border:none;cursor:pointer;padding:0.25rem;display:flex;align-items:center;color:#6b7280;">
+                    <div class="blog-card__actions">
+                        <a class="blog-card__link" href="/blog/{{ post.slug }}">Read more<span class="sr-only"> about {{ post.title }}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></a>
+                        <button class="blog-share-btn" data-blog-url="/blog/{{ post.slug }}" data-blog-title="{{ post.title }}" aria-label="Share {{ post.title }}" title="Share">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
                         </button>
                     </div>

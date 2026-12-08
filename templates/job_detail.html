@@ -34,33 +34,31 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <style>
         [data-animate] { opacity: 1; transform: none; transition: none; }
-        .job-page { max-width: var(--max-width); margin: 0 auto; padding: 7rem 3rem 4rem; }
+        .job-page { max-width: var(--max-width); margin: 0 auto; padding: 1.5rem var(--section-pad-x) 4rem; }
         .job-breadcrumb { display: flex; flex-wrap: wrap; gap: 0.5rem; font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 1.5rem; }
         .job-breadcrumb a { color: var(--brand-green-dark); text-decoration: none; font-weight: 500; }
         .job-breadcrumb a:hover { text-decoration: underline; }
         .job-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 3rem; align-items: start; }
-        .job-eyebrow { font-size: 0.78rem; letter-spacing: 0.3em; text-transform: uppercase; color: var(--brand-green); font-weight: 700; margin: 0 0 0.75rem; }
-        .job-title { font-size: clamp(1.8rem, 3.2vw, 2.6rem); line-height: 1.15; color: var(--brand-green-dark); margin: 0 0 1.25rem; }
+        .job-eyebrow { font-size: 0.8125rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--brand-green-dark); font-weight: 700; margin: 0 0 0.75rem; }
+        .job-title { font-size: clamp(1.75rem, 1.2rem + 2vw, 2.75rem); line-height: 1.12; letter-spacing: -0.025em; color: var(--text-primary); margin: 0 0 1.25rem; }
         .job-image { width: 100%; max-height: 340px; object-fit: cover; border-radius: var(--radius-large); margin: 0 0 1.5rem; }
         .job-description { font-size: 1.02rem; line-height: 1.75; color: var(--text-primary); white-space: pre-line; margin: 0 0 2rem; }
         .job-section-title { font-size: 1.15rem; margin: 0 0 0.75rem; color: var(--text-primary); }
         .job-facts { list-style: none; padding: 0; margin: 0 0 2rem; display: grid; gap: 0.75rem; }
         .job-facts li { display: grid; grid-template-columns: 9.5rem 1fr; gap: 1rem; padding: 0.75rem 0; border-bottom: 1px solid rgba(15,23,42,0.08); font-size: 0.95rem; line-height: 1.6; color: var(--text-secondary); }
         .job-facts strong { color: var(--text-primary); font-weight: 600; }
-        .job-apply { position: sticky; top: 6.5rem; background: #fff; border-radius: var(--radius-large); box-shadow: var(--shadow-soft); padding: 1.75rem; }
+        .job-apply { position: sticky; top: 5.5rem; background: #fff; border: 1px solid var(--border); border-radius: var(--radius-large); box-shadow: var(--shadow-sm); padding: 1.75rem; }
         .job-apply h2 { font-size: 1.2rem; margin: 0 0 0.4rem; }
         .job-apply > p { color: var(--text-secondary); font-size: 0.92rem; line-height: 1.6; margin: 0 0 1.25rem; }
         .job-apply .button { width: 100%; justify-content: center; margin-bottom: 0.75rem; }
-        .job-apply__secondary { border: 2px solid #16a34a; background: #fff; color: #15803d; font-weight: 600; }
-        .job-apply__secondary:hover { background: #f0fdf4; }
-        .job-apply__contact { font-size: 0.82rem; color: var(--text-secondary); line-height: 1.6; margin: 0.5rem 0 0; }
+                .job-apply__contact { font-size: 0.82rem; color: var(--text-secondary); line-height: 1.6; margin: 0.5rem 0 0; }
         .job-apply__contact a { color: #15803d; font-weight: 600; }
         .job-others { margin-top: 3rem; }
         .job-others ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
         .job-others a { color: #15803d; font-weight: 600; text-decoration: none; }
         .job-others a:hover { text-decoration: underline; }
         @media (max-width: 900px) {
-            .job-page { padding: 6rem 1.25rem 3rem; }
+            .job-page { padding: 1rem var(--section-pad-x) 3rem; }
             .job-layout { grid-template-columns: 1fr; gap: 2rem; }
             .job-apply { position: static; }
             .job-facts li { grid-template-columns: 1fr; gap: 0.15rem; }
@@ -98,8 +96,8 @@
                     <h2 id="job-apply-title">Apply for this role</h2>
                     <p>Choose whichever is easier for you. Both reach our recruitment team.</p>
                     <button type="button" class="button button--primary" data-job="{{ job.title }}" data-job-open="online">Apply online</button>
-                    <a class="button job-apply__secondary" href="{{ url_for('static', filename='static/documents/done-well-job-application-form-fillable.pdf') }}" download="Done-Well-Cleaning-Application-Form.pdf">Download the form (PDF)</a>
-                    <button type="button" class="button job-apply__secondary" data-job="{{ job.title }}" data-job-open="upload">Upload a completed form</button>
+                    <a class="button button--secondary job-apply__secondary" href="{{ url_for('static', filename='static/documents/done-well-job-application-form-fillable.pdf') }}" download="Done-Well-Cleaning-Application-Form.pdf">Download the form (PDF)</a>
+                    <button type="button" class="button button--secondary job-apply__secondary" data-job="{{ job.title }}" data-job-open="upload">Upload a completed form</button>
                     <p class="job-apply__contact">Or email your form to <a href="mailto:info@done-wellcleaninglimited.org?subject={{ ('Job application: ' ~ job.title) | urlencode }}">info@done-wellcleaninglimited.org</a>{% if footer_info and footer_info.phone and footer_info.phone != '+233 24 000 0000' %}, or call {{ footer_info.phone }}{% endif %}.</p>
                 </aside>
             </div>
@@ -118,8 +116,8 @@
         <footer style="background: var(--bg-1); border-top: 1px solid rgba(15,23,42,0.07); padding: 2rem 1.5rem; text-align: center;">
             <p style="font-size: 0.85rem; color: var(--text-secondary); margin: 0;">
                 &copy; {{ company_name }}.
-                <a href="{{ url_for('index') }}#careers" style="color: var(--brand-green-dark); text-decoration: none; margin-left: 0.75rem;">All vacancies</a>
-                <a href="{{ url_for('privacy_policy') }}" style="color: var(--brand-green-dark); text-decoration: none; margin-left: 0.75rem;">Privacy policy</a>
+                <a href="{{ url_for('index') }}#careers" style="color: var(--brand-green-dark); text-decoration: underline; text-underline-offset: 0.2em; margin-left: 0.75rem;">All vacancies</a>
+                <a href="{{ url_for('privacy_policy') }}" style="color: var(--brand-green-dark); text-decoration: underline; text-underline-offset: 0.2em; margin-left: 0.75rem;">Privacy policy</a>
             </p>
         </footer>
     </div>
