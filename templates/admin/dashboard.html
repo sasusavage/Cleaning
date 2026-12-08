@@ -744,9 +744,8 @@
                         <label style="display:block; font-size:0.85rem; font-weight:600; color:#374151; margin-bottom:0.35rem;">Frequency</label>
                         <select id="contract-schedule-frequency" style="width:100%; padding:0.55rem 0.75rem; border:1px solid #d1d5db; border-radius:0.5rem; font-size:0.95rem; box-sizing:border-box;">
                             <option value="weekly">Weekly</option>
-                            <option value="biweekly">Fortnightly (Every 2 Weeks)</option>
+                            <option value="fortnightly">Fortnightly (every 2 weeks)</option>
                             <option value="monthly">Monthly</option>
-                            <option value="quarterly">Quarterly</option>
                         </select>
                     </div>
                     <div>
@@ -780,19 +779,15 @@
                 <button class="btn btn-primary" type="button" onclick="runContractReminders()">Run Reminders Now</button>
             </div>
             <div class="card" style="overflow-x: auto; -webkit-overflow-scrolling: touch;">
-                <table id="contracts-table" class="table-compact" style="min-width: 900px; width: 100%;">
+                <table id="contracts-table" class="table-compact" style="width: 100%;">
                     <thead>
                         <tr>
-                            <th style="min-width:140px;">Customer</th>
-                            <th style="min-width:120px;">Signer</th>
-                            <th style="min-width:140px;">Service</th>
-                            <th style="min-width:90px;">Frequency</th>
-                            <th style="min-width:90px;">Service Day</th>
-                            <th style="min-width:100px;">Next Service</th>
-                            <th style="min-width:130px;">Next Reminder</th>
-                            <th style="min-width:100px;">Status</th>
-                            <th style="min-width:110px;">Created</th>
-                            <th style="min-width:200px;">Actions</th>
+                            <th>Customer</th>
+                            <th>Service</th>
+                            <th>Next visit</th>
+                            <th>Next reminder</th>
+                            <th>Status</th>
+                            <th class="bk-num"><span class="visually-hidden">Actions</span></th>
                         </tr>
                     </thead>
                     <tbody></tbody>

@@ -1498,55 +1498,92 @@ function renderContractsTable(contracts) {
     if (!tbody) return;
 
     if (!Array.isArray(contracts) || !contracts.length) {
-        tbody.innerHTML = '<tr><td colspan="10" style="text-align:center; padding:1.5rem; color:#6b7280;">No contracts yet. Contracts are created when a customer books a recurring (weekly/fortnightly/monthly) cleaning service.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" class="empty-state">No contracts yet. Contracts are created when a customer books a recurring (weekly, fortnightly or monthly) cleaning service.</td></tr>';
         return;
     }
+    window.contractsData = contracts;
+    // Active first, then by next visit
+    const rank = { active: 0, paused: 1 };
+    const sorted = contracts.slice().sort((a, b) => {
+        const ra = rank[a.status] ?? 2, rb = rank[b.status] ?? 2;
+        if (ra !== rb) return ra - rb;
+        return String(a.next_service_date || '9999').localeCompare(String(b.next_service_date || '9999'));
+    });
+    const day = iso => {
+        const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+        if (!m) return '';
+        return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+    };
 
-    tbody.innerHTML = contracts.map(contract => {
+    tbody.innerHTML = sorted.map(contract => {
         const frequency = String(contract.frequency || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) || '—';
         const status = contract.status || 'active';
         const statusClass = status === 'active' ? 'pill--green' : status === 'paused' ? 'pill--yellow' : 'pill--muted';
         const reminderEnabled = Boolean(contract.reminder_enabled);
-        const created = contract.created_at ? formatDateTime(contract.created_at) : '—';
-        const nextService = contract.next_service_date || '—';
-        const nextReminder = contract.next_reminder_at ? formatDateTime(contract.next_reminder_at) : '—';
+        const nextReminder = contract.next_reminder_at ? formatDateTime(contract.next_reminder_at) : '';
+        const signed = Boolean(contract.terms_agreed);
         return `
-            <tr>
+            <tr data-contract-id="${Number(contract.id)}">
                 <td>
-                    <div style="display:flex; flex-direction:column; gap:0.2rem;">
-                        <strong>${escapeHtml(contract.customer_name || '—')}</strong>
-                        <small style="color:#6b7280;">${escapeHtml(contract.customer_email || '')}</small>
-                        ${contract.customer_phone ? `<small style="color:#6b7280;">${escapeHtml(contract.customer_phone)}</small>` : ''}
-                    </div>
+                    ${contract.request_id
+                        ? `<button type="button" class="bk-link" style="margin-left:0;font-weight:600;" data-contract-action="open" title="Open the booking">${escapeHtml(contract.customer_name || '—')}</button>`
+                        : `<div style="font-weight:600;color:var(--a-ink);">${escapeHtml(contract.customer_name || '—')}</div>`}
+                    <div class="bk-sub">${escapeHtml([contract.customer_phone, contract.customer_email].filter(Boolean).join(' · '))}</div>
+                    <div class="bk-sub">${signed ? 'Signed by ' + escapeHtml(contract.signer_name || contract.customer_name || '') : 'Not signed'}</div>
                 </td>
                 <td>
-                    <div style="display:flex; flex-direction:column; gap:0.2rem;">
-                        <strong>${escapeHtml(contract.signer_name || '—')}</strong>
-                        <small style="color:${Boolean(contract.terms_agreed) ? '#16a34a' : '#ef4444'};">${Boolean(contract.terms_agreed) ? 'Signed' : 'Unsigned'}</small>
-                    </div>
+                    <div>${escapeHtml(contract.service_name || '—')}</div>
+                    <div class="bk-sub">${escapeHtml(frequency)}${contract.service_day ? ' · ' + escapeHtml(contract.service_day) + 's' : ''}${contract.preferred_time ? ' · ' + escapeHtml(contract.preferred_time) : ''}</div>
                 </td>
-                <td>${escapeHtml(contract.service_name || '—')}</td>
-                <td><span class="pill pill--muted">${escapeHtml(frequency)}</span></td>
-                <td>${escapeHtml(contract.service_day || '—')}</td>
-                <td style="white-space:nowrap;">${escapeHtml(nextService)}</td>
-                <td style="white-space:nowrap; font-size:0.82rem;">${escapeHtml(nextReminder)}</td>
-                <td>
-                    <span class="pill ${statusClass}">${escapeHtml(status)}</span>
-                    <small style="display:block; margin-top:0.25rem; color:${reminderEnabled ? '#16a34a' : '#9ca3af'};">${reminderEnabled ? 'Reminder on' : 'Reminder off'}</small>
-                </td>
-                <td style="white-space:nowrap; font-size:0.82rem; color:#6b7280;">${escapeHtml(created)}</td>
-                <td style="white-space:nowrap;">
-                    <div style="display:flex;flex-direction:column;gap:3px;">
-                        <button class="btn btn-xs" style="font-size:0.75rem;padding:2px 8px;" onclick="openContractScheduleModal(${contract.id}, '${escapeHtml(contract.customer_name || '')}', '${escapeHtml(nextService)}', '${escapeHtml(contract.preferred_time || '')}', '${escapeHtml(contract.frequency || '')}', '${escapeHtml(contract.service_day || '')}')">Reschedule</button>
-                        <button class="btn btn-xs" style="font-size:0.75rem;padding:2px 8px;" onclick="sendContractReminder(${contract.id}, '${escapeHtml(contract.customer_name || '')}')">Send Reminder</button>
-                        <button class="btn btn-xs" style="font-size:0.75rem;padding:2px 8px;background:#fef9c3;color:#854d0e;border:1px solid #fde047;" onclick="toggleContractReminder(${contract.id}, ${reminderEnabled})">${reminderEnabled ? 'Disable' : 'Enable'}</button>
-                        ${status === 'active' ? `<button class="btn btn-xs" style="font-size:0.75rem;padding:2px 8px;background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;" onclick="pauseContract(${contract.id})">Pause</button>` : `<button class="btn btn-xs" style="font-size:0.75rem;padding:2px 8px;background:#dcfce7;color:#166534;border:1px solid #86efac;" onclick="resumeContract(${contract.id})">▶ Resume</button>`}
+                <td style="white-space:nowrap;"><div style="font-weight:600;color:var(--a-ink);">${escapeHtml(day(contract.next_service_date) || '—')}</div></td>
+                <td style="white-space:nowrap;">${reminderEnabled ? `<div>${escapeHtml(nextReminder || 'On')}</div>` : '<div class="bk-sub">Off</div>'}</td>
+                <td><span class="pill ${statusClass}">${escapeHtml(status.charAt(0).toUpperCase() + status.slice(1))}</span></td>
+                <td class="bk-num">
+                    <div class="contract-actions">
+                        <button class="btn btn-xs" type="button" data-contract-action="reschedule">Reschedule</button>
+                        <button class="btn btn-xs" type="button" data-contract-action="remind" title="Email the customer a reminder about the next visit now">Send reminder</button>
+                        <button class="btn btn-xs" type="button" data-contract-action="toggle-reminder">${reminderEnabled ? 'Reminders off' : 'Reminders on'}</button>
+                        ${status === 'active'
+                            ? '<button class="btn btn-xs btn-danger" type="button" data-contract-action="pause">Pause</button>'
+                            : '<button class="btn btn-xs" type="button" data-contract-action="resume">Resume</button>'}
                     </div>
                 </td>
             </tr>
         `;
     }).join('');
 }
+
+document.querySelector('#contracts-table tbody')?.addEventListener('click', event => {
+    const button = event.target.closest('[data-contract-action]');
+    if (!button) return;
+    const id = Number(button.closest('tr')?.dataset.contractId);
+    const contract = (window.contractsData || []).find(c => Number(c.id) === id);
+    if (!contract) return;
+    const name = contract.customer_name || '';
+    switch (button.dataset.contractAction) {
+        case 'open':
+            showSection('requests');
+            if (typeof window.showRequestDetail === 'function') window.showRequestDetail(contract.request_id);
+            break;
+        case 'reschedule':
+            openContractScheduleModal(id, name, contract.next_service_date || '', contract.preferred_time || '', contract.frequency || '', contract.service_day || '');
+            break;
+        case 'remind':
+            sendContractReminder(id, name);
+            break;
+        case 'toggle-reminder':
+            toggleContractReminder(id, Boolean(contract.reminder_enabled));
+            break;
+        case 'pause':
+            pauseContract(id);
+            break;
+        case 'resume':
+            resumeContract(id);
+            break;
+        default:
+            break;
+    }
+});
 
 async function loadContracts() {
     try {
@@ -1573,7 +1610,8 @@ async function runContractReminders() {
 }
 
 async function sendContractReminder(contractId, customerName) {
-    if (!confirm(`Send an immediate reminder email to ${customerName || 'this customer'}?`)) return;
+    const ok = await confirmDialog({ title: 'Send a reminder now?', message: `${escapeHtml(customerName || 'The customer')} is emailed a reminder about the next visit.`, confirmText: 'Send reminder' });
+    if (!ok) return;
     try {
         const res = await fetch(`/admin/api/contracts/${contractId}/remind`, { method: 'POST' });
         const body = await res.json().catch(() => ({}));
@@ -1608,7 +1646,8 @@ async function toggleContractReminder(contractId, currentlyEnabled) {
 }
 
 async function pauseContract(contractId) {
-    if (!confirm('Pause this contract? The customer will stop receiving reminders.')) return;
+    const ok = await confirmDialog({ title: 'Pause this contract?', message: 'Visits stop being scheduled and the customer stops receiving reminders until you resume it.', confirmText: 'Pause contract', danger: true });
+    if (!ok) return;
     try {
         const res = await fetch(`/admin/api/contracts/${contractId}`, {
             method: 'PATCH',
@@ -1641,7 +1680,8 @@ function openContractScheduleModal(id, customerName, nextServiceDate, preferredT
     document.getElementById('contract-schedule-time').value = preferredTime || '';
     const freqSelect = document.getElementById('contract-schedule-frequency');
     const freqVal = (frequency || '').toLowerCase().replace(/[- ]/g, '_');
-    freqSelect.value = ['weekly','biweekly','monthly','quarterly'].includes(freqVal) ? freqVal : 'weekly';
+    const normalisedFreq = freqVal === 'biweekly' ? 'fortnightly' : freqVal;
+    freqSelect.value = ['weekly', 'fortnightly', 'monthly'].includes(normalisedFreq) ? normalisedFreq : 'weekly';
     const daySelect = document.getElementById('contract-schedule-day');
     daySelect.value = serviceDay || '';
     const modal = document.getElementById('contract-schedule-modal');

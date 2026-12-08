@@ -11894,10 +11894,40 @@ def admin_update_contract_api(contract_id):
     """Update contract fields: status, reminder_enabled, next_service_date, next_reminder_at, preferred_time, frequency."""
     try:
         payload = request.get_json(silent=True) or {}
-        allowed = ('status', 'reminder_enabled', 'next_service_date', 'next_reminder_at', 'preferred_time', 'frequency')
+        allowed = ('status', 'reminder_enabled', 'next_service_date', 'next_reminder_at', 'preferred_time', 'frequency', 'service_day')
         updates = {k: v for k, v in payload.items() if k in allowed}
         if not updates:
             return jsonify({'error': 'No valid fields to update.'}), 400
+        # Validate before writing: bad values used to reach the database (500) or be stored as-is
+        # (e.g. "biweekly"/"quarterly", which the reminder scheduler does not understand).
+        if 'status' in updates:
+            updates['status'] = str(updates['status'] or '').strip().lower()
+            if updates['status'] not in ('active', 'paused', 'cancelled'):
+                return jsonify({'error': 'Status must be active, paused or cancelled.'}), 400
+        if 'frequency' in updates:
+            raw_frequency = str(updates['frequency'] or '').strip().lower()
+            updates['frequency'] = normalize_contract_frequency('fortnightly' if raw_frequency == 'biweekly' else raw_frequency)
+            if not updates['frequency']:
+                return jsonify({'error': 'Frequency must be weekly, fortnightly or monthly.'}), 400
+        if 'next_service_date' in updates:
+            parsed_next = parse_preferred_date(str(updates['next_service_date'] or '').strip())
+            if not parsed_next:
+                return jsonify({'error': 'Choose a valid next service date.'}), 400
+            updates['next_service_date'] = parsed_next.isoformat()
+        if 'service_day' in updates:
+            day_value = str(updates['service_day'] or '').strip().title()
+            if day_value and day_value not in set(calendar.day_name):
+                return jsonify({'error': 'Choose a valid service day.'}), 400
+            updates['service_day'] = day_value or None
+        if 'preferred_time' in updates:
+            updates['preferred_time'] = sanitize_text(updates['preferred_time'], 32) or None
+        if 'reminder_enabled' in updates:
+            updates['reminder_enabled'] = bool(str_to_bool(updates['reminder_enabled']))
+        if 'next_reminder_at' in updates and updates['next_reminder_at']:
+            try:
+                datetime.fromisoformat(str(updates['next_reminder_at']))
+            except ValueError:
+                return jsonify({'error': 'Invalid reminder time.'}), 400
 
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
@@ -11924,10 +11954,11 @@ def admin_update_contract_api(contract_id):
                 recipient = sanitize_email(existing.get('customer_email'))
                 email_settings = fetch_email_settings()
                 if recipient and email_settings and int(email_settings.get('is_active') or 0):
-                    new_date = updates['next_service_date']
+                    parsed_new_date = parse_preferred_date(updates['next_service_date'])
+                    new_date = parsed_new_date.strftime('%A %d %B %Y') if parsed_new_date else updates['next_service_date']
                     new_time = updates.get('preferred_time') or existing.get('preferred_time') or '09:00'
-                    service_name = existing.get('service_name') or 'Cleaning service'
-                    cust_name = existing.get('customer_name') or 'there'
+                    service_name = _html_escape(existing.get('service_name') or 'Cleaning service')
+                    cust_name = _html_escape(existing.get('customer_name') or 'there')
                     frequency_label = format_contract_frequency_label(existing.get('frequency')) or 'Recurring'
                     subject = f"Your {service_name} has been rescheduled"
                     html_body = (

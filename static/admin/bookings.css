@@ -257,3 +257,12 @@ body.bk-drawer-open { overflow: hidden; }
 #payments .bk-paytable td { vertical-align: top; }
 #payments .bk-paytable .pill { white-space: nowrap; }
 #payments .bk-paytable .bk-link { font-size: 14px; font-weight: 500; }
+
+/* Contracts table actions: an even 2 x 2 grid instead of ragged wrapping */
+#contracts-table .contract-actions {
+  display: inline-grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 4px;
+  justify-content: end;
+}
+#contracts-table .contract-actions .btn { white-space: nowrap; }
