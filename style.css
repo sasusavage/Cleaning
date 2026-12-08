@@ -80,7 +80,7 @@
     --surface-2: rgba(15, 23, 42, 0.08);
     --text-primary: #0b0c10;
     --text-secondary: #465063;
-    --text-muted: #9aa4b7;
+    --text-muted: #667085; /* was #9aa4b7 (2.4:1); now 4.5:1+ on the light backgrounds */
     --accent: #3b7eff;
     --accent-soft: rgba(59, 126, 255, 0.16);
     --accent-strong: rgba(59, 126, 255, 0.33);
@@ -623,7 +623,7 @@ body.is-nav-expanded main {
     font-size: 0.9rem;
     letter-spacing: 0.35em;
     text-transform: uppercase;
-    color: var(--brand-green);
+    color: var(--brand-green-dark); /* AA contrast on white/light backgrounds */
     font-weight: 700;
     margin-bottom: 1rem;
 }
@@ -751,15 +751,15 @@ body.is-nav-expanded main {
 }
 
 .button--ghost {
-    border: 2px solid #16a34a;
-    background: #16a34a;
+    border: 2px solid #15803d;
+    background: #15803d; /* white text needs >= 4.5:1 (was #16a34a, 3.3:1) */
     color: #ffffff;
     font-weight: 600;
 }
 
 .button--ghost:hover {
-    background: #15803d;
-    border-color: #15803d;
+    background: #166534;
+    border-color: #166534;
     color: #ffffff;
 }
 
@@ -7057,4 +7057,17 @@ html, body, .shell {
         overflow-x: hidden;
         max-width: 100%;
     }
+}
+
+/* Accessibility: text for screen readers and search engines only (e.g. "Read more about <service>") */
+.sr-only {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
 }
