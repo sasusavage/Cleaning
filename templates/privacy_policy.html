@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    {% include '_seo_head.html' %}
     {% set company_name = site_settings.company_name if site_settings and site_settings.company_name else 'Done-Well Cleaning Limited' %}
     <title>Privacy Policy | {{ company_name }}</title>
-    <meta name="robots" content="noindex">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <meta name="description" content="How Done-Well Cleaning Limited collects, uses and protects your personal information.">
+    {# Boilerplate legal text: kept out of search results (and out of sitemap.xml), links still followed #}
+    <meta name="robots" content="noindex, follow">
+    <link rel="canonical" href="{{ seo.url('/privacy-policy') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <script src="https://app.termly.io/resource-blocker/419d7b8d-1457-4e96-aaa8-2068fe8f1863?autoBlock=on"></script>
     <style>
         *, *::before, *::after { box-sizing: border-box; }
         body { margin: 0; padding: 0; font-family: 'Inter', Arial, sans-serif; background: #f8fafc; color: #374151; }
@@ -19,6 +19,7 @@
         .policy-nav a:hover { opacity: 1; text-decoration: underline; }
         .policy-nav .sep { color: #fff; opacity: 0.35; }
         .policy-wrap { max-width: 820px; margin: 2.5rem auto 4rem; padding: 0 1.25rem; }
+        .policy-card a { text-decoration: underline; } /* links in body text must not rely on colour alone */
         .policy-card { background: #fff; border-radius: 0.875rem; padding: 2.75rem 3rem; box-shadow: 0 2px 18px rgba(0,0,0,0.07); }
         @media (max-width: 600px) { .policy-card { padding: 1.5rem 1.1rem; } .policy-nav { padding: 0.8rem 1rem; } }
         /* Override Termly default styles to match brand */

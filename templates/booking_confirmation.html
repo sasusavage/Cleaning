@@ -3,9 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    {% set skip_font_preload = true %}{# this page uses system fonts #}
+    {% include '_seo_head.html' %}
     <title>{% if paid %}Booking Confirmed{% else %}Request Received{% endif %} | {{ site_settings.company_name }}</title>
     <meta name="robots" content="noindex, nofollow">
-    <link rel="icon" href="/favicon/favicon.ico" sizes="any">
     <style>
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f0f4f8; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 2rem 1rem; }
@@ -13,7 +14,7 @@
         .card__header { background: {% if paid %}#16a34a{% else %}#1a6fce{% endif %}; padding: 2rem 2rem 1.75rem; text-align: center; color: #fff; }
         .card__icon { font-size: 2.75rem; margin-bottom: 0.6rem; display: block; }
         .card__title { font-size: 1.5rem; font-weight: 800; margin-bottom: 0.25rem; }
-        .card__subtitle { font-size: 0.92rem; opacity: 0.88; }
+        .card__subtitle { font-size: 0.92rem; }
         .card__body { padding: 1.75rem 2rem 2rem; }
         /* Reference */
         .ref-box { background: #eff6ff; border-left: 4px solid #1a6fce; border-radius: 0.5rem; padding: 0.9rem 1.25rem; margin-bottom: 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
@@ -42,7 +43,7 @@
         .btn { display: block; text-align: center; padding: 0.8rem 1rem; border-radius: 0.6rem; font-weight: 600; font-size: 0.9rem; text-decoration: none; }
         .btn--primary { background: {% if paid %}#16a34a{% else %}#1a6fce{% endif %}; color: #fff; }
         .btn--ghost { background: transparent; border: 1.5px solid #d1d5db; color: #374151; }
-        .note { font-size: 0.78rem; color: #9ca3af; text-align: center; line-height: 1.6; }
+        .note { font-size: 0.78rem; color: #6b7280; text-align: center; line-height: 1.6; }
         @media (max-width: 480px) { .card__body { padding: 1.25rem; } }
     </style>
 </head>

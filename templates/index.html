@@ -7,114 +7,55 @@
     {% set company_logo = site_settings.logo_path if site_settings and site_settings.logo_path else '' %}
     {% set company_logo_url = (company_logo | media_url) if company_logo else '' %}
     {% set page_title_text = hero.title if hero else 'Professional Cleaning Services' %}
-    <title>Done-Well Cleaning Limited | Stevenage - Hertfordshire</title>
-    {% set _site_url = 'https://done-wellcleaninglimited.org' %}
-    {% set _meta_desc = 'Done-Well Cleaning Limited — trusted professional cleaning company in Stevenage, Hertfordshire. DBS-checked, insured cleaners for homes, offices, end of tenancy, Airbnb & commercial spaces. Same-day service. Free quotes.' %}
-    {# Use hero image for social preview when available, fall back to logo #}
+    {% set _site_url = seo.site_url %}
+    {% set _page_title = 'Cleaners in Stevenage & Hertfordshire | Done-Well Cleaning' %}
+    {% set _meta_desc = 'DBS-checked, insured cleaners in Stevenage, Hertfordshire and North London. Home, deep, end of tenancy, Airbnb and office cleaning with instant online prices.' %}
+    <title>{{ _page_title }}</title>
+    {% include '_seo_head.html' %}
+    {# Hero image: the page's LCP element. Mobile gets a portrait crop matching object-fit:cover (same framing, far fewer bytes). #}
     {% set _hero_raw = hero.media_url if hero and hero.media_url and hero.media_type != 'video' else '' %}
     {% set _hero_img = (_hero_raw | media_url) if _hero_raw else '' %}
+    {% set _hero_is_cld = 'res.cloudinary.com' in _hero_img %}
+    {% set _hero_mobile = _hero_img.replace('/upload/f_auto,q_auto/', '/upload/f_auto,q_auto,c_fill,ar_9:16,g_center,h_900/', 1) if _hero_is_cld else '' %}
     {% set _hero_abs = _hero_img if _hero_img.startswith('http') else (_site_url ~ _hero_img) if _hero_img else '' %}
     {% set _logo_abs = company_logo_url if company_logo_url.startswith('http') else (_site_url ~ company_logo_url) if company_logo_url else '' %}
-    {% set _og_image = _hero_abs or _logo_abs or (_site_url ~ '/favicon/apple-touch-icon.png') %}
+    {% set _og_image = (_hero_abs | cld_w(1200)) or _logo_abs or (_site_url ~ '/android-chrome-512x512.png') %}
     <meta name="description" content="{{ _meta_desc }}">
-    <meta name="keywords" content="cleaning services Stevenage, cleaners Hertfordshire, domestic cleaning, commercial cleaning, end of tenancy cleaning, office cleaning, deep cleaning, Airbnb cleaning, carpet cleaning, Done-Well Cleaning, professional cleaners near me, DBS checked cleaners, insured cleaning company, same day cleaning service, Stevenage cleaners, Hertfordshire cleaning company, residential cleaning, contract cleaning, one-off cleaning">
     <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
     <meta name="author" content="Done-Well Cleaning Limited">
     <meta name="geo.region" content="GB-HRT">
     <meta name="geo.placename" content="Stevenage, Hertfordshire">
     <link rel="canonical" href="{{ _site_url }}/">
 
-    <!-- Open Graph (Facebook, WhatsApp, Google) -->
+    <!-- Open Graph (Facebook, WhatsApp, LinkedIn) -->
     <meta property="og:type" content="website">
     <meta property="og:url" content="{{ _site_url }}/">
-    <meta property="og:title" content="Done-Well Cleaning Limited | Stevenage - Hertfordshire">
+    <meta property="og:title" content="{{ _page_title }}">
     <meta property="og:description" content="{{ _meta_desc }}">
     <meta property="og:image" content="{{ _og_image }}">
+    <meta property="og:image:alt" content="{{ company_name }}">
     <meta property="og:locale" content="en_GB">
     <meta property="og:site_name" content="{{ company_name }}">
 
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Done-Well Cleaning Limited | Stevenage - Hertfordshire">
+    <meta name="twitter:title" content="{{ _page_title }}">
     <meta name="twitter:description" content="{{ _meta_desc }}">
     <meta name="twitter:image" content="{{ _og_image }}">
 
-    <!-- Favicon -->
-    <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('favicon_asset', filename='apple-touch-icon.png') }}">
-    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('favicon_asset', filename='favicon-32x32.png') }}">
-    <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('favicon_asset', filename='favicon-16x16.png') }}">
-    <link rel="manifest" href="{{ url_for('favicon_asset', filename='site.webmanifest') }}">
-    <link rel="shortcut icon" href="{{ url_for('favicon') }}">
+    <!-- Structured data: CleaningService (LocalBusiness) + WebSite + FAQPage, built in seo.py from live data -->
+    {{ jsonld(seo_graph_home(services=services, faqs=faqs, image=_hero_abs | cld_w(1200))) }}
 
-    <!-- JSON-LD Structured Data (helps Google rich results) -->
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "CleaningService",
-      "name": "Done-Well Cleaning Limited",
-      "alternateName": "Done-Well Cleaning",
-      "url": "{{ _site_url }}",
-      "logo": "{{ _og_image }}",
-      "image": "{{ _og_image }}",
-      "description": "{{ _meta_desc }}",
-      "telephone": "{{ footer_phone }}",
-      "email": "{{ footer_email }}",
-      "address": {
-        "@type": "PostalAddress",
-        "streetAddress": "",
-        "addressLocality": "Stevenage",
-        "addressRegion": "Hertfordshire",
-        "postalCode": "",
-        "addressCountry": "GB"
-      },
-      "geo": {
-        "@type": "GeoCoordinates",
-        "latitude": "51.9022",
-        "longitude": "-0.2020"
-      },
-      "areaServed": [
-        {"@type": "City", "name": "Stevenage"},
-        {"@type": "City", "name": "Hitchin"},
-        {"@type": "City", "name": "Letchworth Garden City"},
-        {"@type": "City", "name": "Welwyn Garden City"},
-        {"@type": "City", "name": "Hatfield"},
-        {"@type": "City", "name": "St Albans"},
-        {"@type": "City", "name": "Watford"},
-        {"@type": "City", "name": "Luton"},
-        {"@type": "City", "name": "Enfield"},
-        {"@type": "City", "name": "Barnet"},
-        {"@type": "AdministrativeArea", "name": "Hertfordshire"}
-      ],
-      "priceRange": "££",
-      "currenciesAccepted": "GBP",
-      "paymentAccepted": "Cash, Credit Card, Bank Transfer",
-      "openingHoursSpecification": [
-        {"@type": "OpeningHoursSpecification", "dayOfWeek": ["Monday","Tuesday","Wednesday","Thursday","Friday"], "opens": "07:00", "closes": "19:00"},
-        {"@type": "OpeningHoursSpecification", "dayOfWeek": "Saturday", "opens": "08:00", "closes": "17:00"}
-      ],
-      "hasOfferCatalog": {
-        "@type": "OfferCatalog",
-        "name": "Cleaning Services",
-        "itemListElement": [
-          {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "Domestic Cleaning"}},
-          {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "Commercial Cleaning"}},
-          {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "End of Tenancy Cleaning"}},
-          {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "Deep Cleaning"}},
-          {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "Airbnb Cleaning"}},
-          {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "Office Cleaning"}},
-          {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "Carpet Cleaning"}}
-        ]
-      },
-      "sameAs": []
-    }
-    </script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600&display=swap" rel="stylesheet">
+    {% if _hero_img %}
+    {% if _hero_is_cld %}
+    <link rel="preload" as="image" href="{{ _hero_mobile }}" media="(max-width: 768px)" fetchpriority="high">
+    <link rel="preload" as="image" href="{{ _hero_img }}" media="(min-width: 769px)" fetchpriority="high">
+    {% else %}
+    <link rel="preload" as="image" href="{{ _hero_img }}" fetchpriority="high">
+    {% endif %}
+    {% endif %}
+    <link rel="preconnect" href="https://res.cloudinary.com">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <!-- Termly Consent Manager -->
-    <script src="https://app.termly.io/resource-blocker/419d7b8d-1457-4e96-aaa8-2068fe8f1863?autoBlock=on"></script>
-    <link rel="stylesheet" href="https://api.tomtom.com/maps-sdk-for-web/cdn/6.x/6.25.0/maps/maps.css">
 </head>
 <body>
     <div class="preloader" id="preloader" aria-live="polite" role="status">
@@ -157,6 +98,9 @@
         {% set hero_inline_style = '' %}
         {% if hero_background_url %}
             {% set hero_inline_style = hero_inline_style ~ "--hero-background:url('" ~ hero_background_url ~ "');" %}
+        {% elif hero and hero.media_url %}
+            {# The hero image/video covers the section: skip the 150 KB stock-photo fallback behind it #}
+            {% set hero_inline_style = hero_inline_style ~ "--hero-background:none;" %}
         {% endif %}
         {% set hero_inline_style = hero_inline_style ~ '--hero-content-x:' ~ (hero.content_offset_x or 0) ~ 'px;' %}
         {% set hero_inline_style = hero_inline_style ~ '--hero-content-y:' ~ (hero.content_offset_y or 0) ~ 'px;' %}
@@ -216,7 +160,16 @@
         <source src="{{ hero.media_url | media_url }}" type="video/mp4">
       </video>
       {% else %}
-      <img class="hero__media hero__image" src="{{ hero.media_url | media_url }}" alt="Hero background" loading="eager" decoding="async">
+      {% set _hero_src = hero.media_url | media_url %}
+      {% set _hero_alt = (hero.title ~ ' – ' if hero.title else '') ~ company_name %}
+      {% if 'res.cloudinary.com' in _hero_src and '/upload/f_auto,q_auto/' in _hero_src %}
+      <picture>
+        <source media="(max-width: 768px)" srcset="{{ _hero_src.replace('/upload/f_auto,q_auto/', '/upload/f_auto,q_auto,c_fill,ar_9:16,g_center,h_900/', 1) }}">
+        <img class="hero__media hero__image" src="{{ _hero_src }}" alt="{{ _hero_alt }}" loading="eager" fetchpriority="high" decoding="async">
+      </picture>
+      {% else %}
+      <img class="hero__media hero__image" src="{{ _hero_src }}" alt="{{ _hero_alt }}" loading="eager" fetchpriority="high" decoding="async">
+      {% endif %}
       {% endif %}
     {% endif %}
     <!-- Overlay (controlled by brightness_offset) -->
@@ -229,7 +182,7 @@
      href="https://g.page/r/CTMqHBkwbRbNEAI/review"
      target="_blank"
      rel="noopener noreferrer"
-     aria-label="Leave us a Google review"
+     aria-label="{{ hero.badge_text }} – leave us a Google review"
      style="--badge-bg:{{ hero.badge_bg_color or '#fff' }};--badge-text:{{ hero.badge_text_color or '#000' }};text-decoration:none;cursor:pointer;">
     <span class="hero__badge-label">{{ hero.badge_text }}</span>
   </a>
@@ -276,16 +229,15 @@
       {% for badge in hero_badges %}
             <img
                 class="hero__badge-image"
-                src="{{ badge.image_path | media_url }}"
+                src="{{ badge.image_path | media_url | cld_w(240) }}"
                 alt="Badge {{ loop.index }}"
                 loading="{{ 'eager' if loop.index <= 4 else 'lazy' }}"
-                fetchpriority="{{ 'high' if loop.index <= 2 else 'auto' }}"
                 decoding="async">
       {% endfor %}
             {% for badge in hero_badges %}
             <img
                 class="hero__badge-image"
-                src="{{ badge.image_path | media_url }}"
+                src="{{ badge.image_path | media_url | cld_w(240) }}"
                 alt="Badge {{ loop.index }}"
                 loading="lazy"
                 decoding="async"
@@ -304,17 +256,16 @@
                     {% for badge in hero_badges[:10] %}
                     <div class="hero-badges-mobile__item">
                         <img
-                            src="{{ badge.image_path | media_url }}"
+                            src="{{ badge.image_path | media_url | cld_w(240) }}"
                             alt="Certification badge {{ loop.index }}"
                             loading="{{ 'eager' if loop.index <= 4 else 'lazy' }}"
-                            fetchpriority="{{ 'high' if loop.index <= 2 else 'auto' }}"
                             decoding="async">
                     </div>
                     {% endfor %}
                     {% for badge in hero_badges[:10] %}
                     <div class="hero-badges-mobile__item">
                         <img
-                            src="{{ badge.image_path | media_url }}"
+                            src="{{ badge.image_path | media_url | cld_w(240) }}"
                             alt="Certification badge {{ loop.index }}"
                             loading="lazy"
                             decoding="async"
@@ -485,7 +436,7 @@
                 </div>
                 <div class="who-we-are__image">
                     {% if team_photo %}
-                    <img src="{{ team_photo | media_url }}" alt="Our Professional Team" class="who-we-are__photo" loading="lazy">
+                    <img src="{{ team_photo | media_url | cld_w(900) }}" alt="The Done-Well Cleaning team" class="who-we-are__photo" loading="lazy" decoding="async">
                     {% else %}
                     <div class="who-we-are__placeholder">
                         <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -508,8 +459,8 @@
                     <h2 class="section__title">{{ tz_title }}</h2>
                     <p style="line-height:1.75; color:#4b5563; margin:1rem 0 1.5rem;">{{ tz_desc }}</p>
                     <div style="display:flex; gap:0.6rem; flex-wrap:wrap; margin-bottom:1.5rem;">
-                        <span style="background:#ef4444; color:#fff; padding:0.3rem 0.75rem; border-radius:0.3rem; font-size:0.82rem; font-weight:700;">{{ tz_zones.red.name if tz_zones and tz_zones.red and tz_zones.red.name else 'Red Zones' }}</span>
-                        <span style="background:#16a34a; color:#fff; padding:0.3rem 0.75rem; border-radius:0.3rem; font-size:0.82rem; font-weight:700;">{{ tz_zones.green.name if tz_zones and tz_zones.green and tz_zones.green.name else 'Green Zones' }}</span>
+                        <span style="background:#dc2626; color:#fff; padding:0.3rem 0.75rem; border-radius:0.3rem; font-size:0.82rem; font-weight:700;">{{ tz_zones.red.name if tz_zones and tz_zones.red and tz_zones.red.name else 'Red Zones' }}</span>
+                        <span style="background:#15803d; color:#fff; padding:0.3rem 0.75rem; border-radius:0.3rem; font-size:0.82rem; font-weight:700;">{{ tz_zones.green.name if tz_zones and tz_zones.green and tz_zones.green.name else 'Green Zones' }}</span>
                         <span style="background:#2563eb; color:#fff; padding:0.3rem 0.75rem; border-radius:0.3rem; font-size:0.82rem; font-weight:700;">{{ tz_zones.blue.name if tz_zones and tz_zones.blue and tz_zones.blue.name else 'Blue Zones' }}</span>
                     </div>
                     <a href="/tri-zonal" class="button button--primary">Learn About Our System</a>
@@ -518,36 +469,36 @@
                     <div style="border-radius:0.6rem; overflow:hidden; text-align:center;">
                         {% if tz_zones and tz_zones.red and tz_zones.red.image %}
                         <div style="background:#ef4444; padding:0.75rem 0.5rem 0;">
-                            <img src="{{ tz_zones.red.image | media_url }}" alt="{{ tz_zones.red.name }}" style="width:56px;height:56px;border-radius:50%;object-fit:cover;border:2px solid rgba(255,255,255,0.4);">
+                            <img src="{{ tz_zones.red.image | media_url | cld_w(112) }}" alt="{{ tz_zones.red.name }}" width="56" height="56" loading="lazy" decoding="async" style="width:56px;height:56px;border-radius:50%;object-fit:cover;border:2px solid rgba(255,255,255,0.4);">
                         </div>
                         {% endif %}
-                        <div style="background:#ef4444; color:#fff; padding:0.75rem 0.5rem; font-weight:800; font-size:0.9rem;">
+                        <div style="background:#dc2626; color:#fff; padding:0.75rem 0.5rem; font-weight:800; font-size:0.9rem;">
                             {{ tz_zones.red.name if tz_zones and tz_zones.red and tz_zones.red.name else 'Red Zones' }}<br>
-                            <span style="font-weight:400; font-size:0.78rem; opacity:0.9;">{{ tz_zones.red.subtitle if tz_zones and tz_zones.red and tz_zones.red.subtitle else 'Bath, Shower & WC' }}</span>
+                            <span style="font-weight:400; font-size:0.78rem;">{{ tz_zones.red.subtitle if tz_zones and tz_zones.red and tz_zones.red.subtitle else 'Bath, Shower & WC' }}</span>
                         </div>
                         <div style="background:#fff5f5; padding:0.5rem; font-size:0.8rem; color:#374151; border:1px solid #fecaca; border-top:none; border-radius:0 0 0.6rem 0.6rem;">3 colour-coded cloths &amp; products</div>
                     </div>
                     <div style="border-radius:0.6rem; overflow:hidden; text-align:center;">
                         {% if tz_zones and tz_zones.green and tz_zones.green.image %}
                         <div style="background:#16a34a; padding:0.75rem 0.5rem 0;">
-                            <img src="{{ tz_zones.green.image | media_url }}" alt="{{ tz_zones.green.name }}" style="width:56px;height:56px;border-radius:50%;object-fit:cover;border:2px solid rgba(255,255,255,0.4);">
+                            <img src="{{ tz_zones.green.image | media_url | cld_w(112) }}" alt="{{ tz_zones.green.name }}" width="56" height="56" loading="lazy" decoding="async" style="width:56px;height:56px;border-radius:50%;object-fit:cover;border:2px solid rgba(255,255,255,0.4);">
                         </div>
                         {% endif %}
-                        <div style="background:#16a34a; color:#fff; padding:0.75rem 0.5rem; font-weight:800; font-size:0.9rem;">
+                        <div style="background:#15803d; color:#fff; padding:0.75rem 0.5rem; font-weight:800; font-size:0.9rem;">
                             {{ tz_zones.green.name if tz_zones and tz_zones.green and tz_zones.green.name else 'Green Zones' }}<br>
-                            <span style="font-weight:400; font-size:0.78rem; opacity:0.9;">{{ tz_zones.green.subtitle if tz_zones and tz_zones.green and tz_zones.green.subtitle else 'Kitchen & Utility' }}</span>
+                            <span style="font-weight:400; font-size:0.78rem;">{{ tz_zones.green.subtitle if tz_zones and tz_zones.green and tz_zones.green.subtitle else 'Kitchen & Utility' }}</span>
                         </div>
                         <div style="background:#f0fdf4; padding:0.5rem; font-size:0.8rem; color:#374151; border:1px solid #bbf7d0; border-top:none; border-radius:0 0 0.6rem 0.6rem;">Hygienic, cross-contamination free</div>
                     </div>
                     <div style="border-radius:0.6rem; overflow:hidden; text-align:center;">
                         {% if tz_zones and tz_zones.blue and tz_zones.blue.image %}
                         <div style="background:#2563eb; padding:0.75rem 0.5rem 0;">
-                            <img src="{{ tz_zones.blue.image | media_url }}" alt="{{ tz_zones.blue.name }}" style="width:56px;height:56px;border-radius:50%;object-fit:cover;border:2px solid rgba(255,255,255,0.4);">
+                            <img src="{{ tz_zones.blue.image | media_url | cld_w(112) }}" alt="{{ tz_zones.blue.name }}" width="56" height="56" loading="lazy" decoding="async" style="width:56px;height:56px;border-radius:50%;object-fit:cover;border:2px solid rgba(255,255,255,0.4);">
                         </div>
                         {% endif %}
                         <div style="background:#2563eb; color:#fff; padding:0.75rem 0.5rem; font-weight:800; font-size:0.9rem;">
                             {{ tz_zones.blue.name if tz_zones and tz_zones.blue and tz_zones.blue.name else 'Blue Zones' }}<br>
-                            <span style="font-weight:400; font-size:0.78rem; opacity:0.9;">{{ tz_zones.blue.subtitle if tz_zones and tz_zones.blue and tz_zones.blue.subtitle else 'Living & Bedrooms' }}</span>
+                            <span style="font-weight:400; font-size:0.78rem;">{{ tz_zones.blue.subtitle if tz_zones and tz_zones.blue and tz_zones.blue.subtitle else 'Living & Bedrooms' }}</span>
                         </div>
                         <div style="background:#eff6ff; padding:0.5rem; font-size:0.8rem; color:#374151; border:1px solid #bfdbfe; border-top:none; border-radius:0 0 0.6rem 0.6rem;">Consistent results, every visit</div>
                     </div>
@@ -2298,9 +2249,8 @@
     <script>
         window.HOME_SECTION_ORDER = {{ home_section_order | tojson }};
     </script>
-    <script src="https://api.tomtom.com/maps-sdk-for-web/cdn/6.x/6.25.0/maps/maps-web.min.js"></script>
     <script>
-        (function initCoverageZonesMap() {
+        function initCoverageZonesMap() {
             var mapEl = document.getElementById('coverage-zones-map');
             if (!mapEl) return;
 
@@ -2461,9 +2411,37 @@
                     if (entries[0].isIntersecting) { map.resize(); }
                 }, { threshold: 0.1 }).observe(mapEl);
             }
+        }
+
+        // The TomTom SDK (~700 KB of JS + CSS) is only fetched when the coverage map is about to scroll into view.
+        (function lazyLoadCoverageMap() {
+            var mapEl = document.getElementById('coverage-zones-map');
+            if (!mapEl) return;
+            var started = false;
+            function start() {
+                if (started) return;
+                started = true;
+                var sdk = 'https://api.tomtom.com/maps-sdk-for-web/cdn/6.x/6.25.0/maps/';
+                var css = document.createElement('link');
+                css.rel = 'stylesheet';
+                css.href = sdk + 'maps.css';
+                document.head.appendChild(css);
+                var js = document.createElement('script');
+                js.src = sdk + 'maps-web.min.js';
+                js.onload = initCoverageZonesMap;
+                js.onerror = initCoverageZonesMap;  // no window.tt -> OpenStreetMap fallback
+                document.body.appendChild(js);
+            }
+            if (!('IntersectionObserver' in window)) { start(); return; }
+            var io = new IntersectionObserver(function (entries) {
+                for (var i = 0; i < entries.length; i++) {
+                    if (entries[i].isIntersecting) { io.disconnect(); start(); return; }
+                }
+            }, { rootMargin: '600px 0px' });
+            io.observe(mapEl);
         })();
     </script>
-    <script src="{{ url_for('static', filename='script.js') }}"></script>
+    <script src="{{ url_for('static', filename='script.js') }}" defer></script>{# all of script.js runs on DOMContentLoaded, so defer is safe and lets the page paint first #}
 
     <!-- Contract Agreement Modal -->
     <!-- Contract modal -->

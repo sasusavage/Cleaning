@@ -3,35 +3,40 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    {% include '_seo_head.html' %}
     {% set company_name = site_settings.company_name if site_settings and site_settings.company_name else 'Clean Co.' %}
     {% set company_logo = site_settings.logo_path if site_settings and site_settings.logo_path else '' %}
     {% set company_logo_url = (company_logo | media_url) if company_logo else '' %}
-    <title>{{ service.name }} | {{ company_name }}</title>
-    <meta name="description" content="{{ service.short_description or service.name ~ ' — professional cleaning service by Done-Well Cleaning Limited in Stevenage, Hertfordshire. Fully insured, DBS-checked cleaners. Book today.' }}">
-    <meta name="robots" content="index, follow">
-    <link rel="canonical" href="https://done-wellcleaninglimited.org/services/{{ service.id }}">
-    {% set _svc_url_base = 'https://done-wellcleaninglimited.org' %}
+    {% set _page_title = service.name ~ ' in Stevenage & Herts | Done-Well Cleaning' %}
+    {% set _price_bit = (' from £' ~ ('%.2f' | format(service.from_price))) if service.from_price is not none else '' %}
+    {% set _svc_desc = seo_meta_description(service.name ~ ' in Stevenage, Hertfordshire & North London' ~ _price_bit ~ '. ' ~ (service.short_description or service.description or 'Professional cleaning by Done-Well Cleaning.') ~ ' DBS-checked, insured cleaners. Book online.') %}
+    {% set _canonical = seo.url('/services/' ~ service.id) %}
+    <title>{{ _page_title }}</title>
+    <meta name="description" content="{{ _svc_desc }}">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <link rel="canonical" href="{{ _canonical }}">
+    {% set _svc_url_base = seo.site_url %}
     {% set _svc_img_raw = (service.image_path | media_url) if service.image_path else '' %}
     {% set _svc_img_abs = _svc_img_raw if _svc_img_raw.startswith('http') else (_svc_url_base ~ _svc_img_raw) if _svc_img_raw else '' %}
     {% set _svc_hero_raw = (services_hero_bg | media_url) if services_hero_bg else '' %}
     {% set _svc_hero_abs = _svc_hero_raw if _svc_hero_raw.startswith('http') else (_svc_url_base ~ _svc_hero_raw) if _svc_hero_raw else '' %}
     {% set _logo_abs = company_logo_url if company_logo_url.startswith('http') else (_svc_url_base ~ company_logo_url) if company_logo_url else '' %}
-    {% set _svc_img = _svc_img_abs or _svc_hero_abs or _logo_abs or (_svc_url_base ~ '/favicon/apple-touch-icon.png') %}
-    {% set _svc_desc = service.short_description or (service.name ~ ' — professional cleaning service by Done-Well Cleaning Limited in Stevenage, Hertfordshire. Fully insured, DBS-checked cleaners. Book today.') %}
+    {% set _svc_img = (_svc_img_abs | cld_w(1200)) or (_svc_hero_abs | cld_w(1200)) or _logo_abs or (_svc_url_base ~ '/android-chrome-512x512.png') %}
     <meta property="og:type" content="website">
-    <meta property="og:url" content="https://done-wellcleaninglimited.org/services/{{ service.id }}">
-    <meta property="og:title" content="{{ service.name }} | {{ company_name }}">
+    <meta property="og:url" content="{{ _canonical }}">
+    <meta property="og:title" content="{{ _page_title }}">
     <meta property="og:description" content="{{ _svc_desc }}">
     <meta property="og:image" content="{{ _svc_img }}">
     <meta property="og:site_name" content="{{ company_name }}">
     <meta property="og:locale" content="en_GB">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="{{ service.name }} | {{ company_name }}">
+    <meta name="twitter:title" content="{{ _page_title }}">
     <meta name="twitter:description" content="{{ _svc_desc }}">
     <meta name="twitter:image" content="{{ _svc_img }}">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600&display=swap" rel="stylesheet">
+    {# Service + offers (server-computed from-price) + BreadcrumbList #}
+    {{ jsonld(seo_graph_service(service)) }}
+    {% if _svc_img_raw %}<link rel="preload" as="image" href="{{ _svc_img_raw | cld_w(900) }}" fetchpriority="high">{% endif %}
+    <link rel="preconnect" href="https://res.cloudinary.com">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <style>
         /* Disable entrance animations — content visible immediately */
@@ -412,6 +417,21 @@
                                 Share
                             </button>
                         </div>
+
+                        {% if service.description %}
+                        <div class="svc-included">
+                            <h2 class="svc-included__title">What's included</h2>
+                            <p class="svc-included__body">{{ service.description }}</p>
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    {% if service.image_path %}
+                    <div class="svc-hero__image-wrap">
+                        <img src="{{ service.image_path | media_url | cld_w(900) }}" alt="{{ service.name }} by Done-Well Cleaning" fetchpriority="high" decoding="async">
+                    </div>
+                    {% endif %}
+                    {# Share-button script sits after the image so the mobile layout (image first via CSS order) paints in one go #}
                         <script>
                         (function() {
                             document.getElementById('svc-share-btn').addEventListener('click', function() {
@@ -441,20 +461,6 @@
                             });
                         })();
                         </script>
-
-                        {% if service.description %}
-                        <div class="svc-included">
-                            <h2 class="svc-included__title">What's included</h2>
-                            <p class="svc-included__body">{{ service.description }}</p>
-                        </div>
-                        {% endif %}
-                    </div>
-
-                    {% if service.image_path %}
-                    <div class="svc-hero__image-wrap">
-                        <img src="{{ service.image_path | media_url }}" alt="{{ service.name }}" loading="lazy">
-                    </div>
-                    {% endif %}
                 </div>
             </div>
 
@@ -611,8 +617,8 @@
         <footer style="background: var(--bg-1); border-top: 1px solid rgba(15,23,42,0.07); padding: 2rem 3rem; text-align: center;">
             <p style="font-size: 0.85rem; color: var(--text-muted); margin: 0;">
                 &copy; {{ 2026 }} {{ company_name }}.
-                <a href="{{ url_for('services_page') }}" style="color: var(--brand-green); text-decoration: none; margin-left: 0.75rem;">All Services</a>
-                <a href="{{ url_for('index') }}#services" style="color: var(--brand-green); text-decoration: none; margin-left: 0.75rem;">Book Now</a>
+                <a href="{{ url_for('services_page') }}" style="color: var(--brand-green-dark); text-decoration: underline; margin-left: 0.75rem;">All Services</a>
+                <a href="{{ url_for('index') }}#services" style="color: var(--brand-green-dark); text-decoration: underline; margin-left: 0.75rem;">Book Now</a>
             </p>
         </footer>
     </div>

@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    {% include '_seo_head.html' %}
     {% set company_name = site_settings.company_name if site_settings and site_settings.company_name else 'Done-Well Cleaning Limited' %}
     {% set tz_title = tz.title if tz and tz.title else 'TRI-ZONAL™ SYSTEM' %}
     {% set tz_desc = tz.description if tz and tz.description else 'Our professional cleaners follow a unique colour-coded system designed to deliver consistent, excellent results every visit.' %}
@@ -11,28 +12,27 @@
     {% set green = zones.green if zones.green else {'name':'Green Zones', 'subtitle':'Kitchen & Utility',        'tasks':['Dust for Cobwebs','Clean Bin & Empty all trash','Vacuum floor','Tidy-up','Inside Fridge on request','Clean Hob & extractor','Switches and handles','Backsplash area & worktops','Clean furniture','Vacuum & Mop floor']} %}
     {% set blue  = zones.blue  if zones.blue  else {'name':'Blue Zones',  'subtitle':'Living & Bedrooms',        'tasks':['Dust for Cobwebs','Clean Bin & Empty all trash','Change bed linen (optional)','Dust glosswork','Dust all Fixtures and fittings','Vacuum upholstery','Clean front door & porchway','Clean any brass (optional)','Dust off all surfaces']} %}
     {% set hero_bg_url = (tz.hero_bg | media_url) if tz and tz.hero_bg else '' %}
-    <title>{{ company_name }} | {{ tz_title }}</title>
-    <meta name="description" content="{{ tz_desc[:160] }}">
-    <meta name="robots" content="index, follow">
-    <link rel="canonical" href="https://done-wellcleaninglimited.org/tri-zonal">
+    {% set _page_title = (tz_title | title) ~ ' – Colour-Coded Cleaning | Done-Well Cleaning' %}
+    {% set _meta_desc = seo_meta_description(tz_desc) %}
+    <title>{{ _page_title }}</title>
+    <meta name="description" content="{{ _meta_desc }}">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <link rel="canonical" href="{{ seo.url('/tri-zonal') }}">
     {% set company_logo = site_settings.logo_path if site_settings and site_settings.logo_path else '' %}
     {% set company_logo_url = (company_logo | media_url) if company_logo else '' %}
-    {% set _tz_og_img = (tz.hero_bg | media_url) if tz and tz.hero_bg else (company_logo_url or 'https://done-wellcleaninglimited.org/favicon/apple-touch-icon.png') %}
+    {% set _tz_og_img = (tz.hero_bg | media_url) if tz and tz.hero_bg else (company_logo_url or seo.url('/android-chrome-512x512.png')) %}
     <meta property="og:type" content="website">
-    <meta property="og:url" content="https://done-wellcleaninglimited.org/tri-zonal">
-    <meta property="og:title" content="{{ company_name }} | {{ tz_title }}">
-    <meta property="og:description" content="{{ tz_desc[:160] }}">
+    <meta property="og:url" content="{{ seo.url('/tri-zonal') }}">
+    <meta property="og:title" content="{{ _page_title }}">
+    <meta property="og:description" content="{{ _meta_desc }}">
     <meta property="og:image" content="{{ _tz_og_img }}">
     <meta property="og:site_name" content="{{ company_name }}">
     <meta property="og:locale" content="en_GB">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="{{ company_name }} | {{ tz_title }}">
-    <meta name="twitter:description" content="{{ tz_desc[:160] }}">
+    <meta name="twitter:title" content="{{ _page_title }}">
+    <meta name="twitter:description" content="{{ _meta_desc }}">
     <meta name="twitter:image" content="{{ _tz_og_img }}">
-    <link rel="icon" href="/favicon/favicon.ico" sizes="any">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    {{ jsonld(seo_graph_page(tz_title | title, '/tri-zonal')) }}
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <style>
         *, *::before, *::after { box-sizing: border-box; }
@@ -95,8 +95,8 @@
         .tz-explain__text h2 { font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 800; line-height: 1.25; margin: 0 0 1rem; }
         .tz-explain__badges { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 1rem; }
         .tz-badge { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.25rem 0.6rem; border-radius: 0.3rem; font-size: 0.82rem; font-weight: 700; color: #fff; }
-        .tz-badge.r { background: #ef4444; }
-        .tz-badge.g { background: #16a34a; }
+        .tz-badge.r { background: #dc2626; }
+        .tz-badge.g { background: #15803d; }
         .tz-badge.b { background: #2563eb; }
         .tz-explain__text p { font-size: 0.95rem; line-height: 1.75; color: #4b5563; margin: 0.75rem 0 0; }
 
@@ -109,13 +109,13 @@
         .tz-zone__img-wrap img { width: 100%; height: 100%; object-fit: cover; }
         .tz-zone__icon-fallback { font-size: 2.25rem; line-height: 1; }
         .tz-zone__name { font-size: 1.1rem; font-weight: 800; margin: 0 0 0.2rem; }
-        .tz-zone__sub  { font-size: 0.82rem; opacity: 0.9; margin: 0; }
+        .tz-zone__sub  { font-size: 0.82rem; margin: 0; }
         .tz-zone__list { background: #fff; padding: 0.5rem 0; }
         .tz-zone__item { padding: 0.65rem 1.25rem; font-size: 0.88rem; color: #374151; border-bottom: 1px solid #f3f4f6; text-align: center; }
         .tz-zone__item:last-child { border-bottom: none; }
-        .tz-zone--red   .tz-zone__header { background: #ef4444; }
+        .tz-zone--red   .tz-zone__header { background: #dc2626; }
         .tz-zone--red   .tz-zone__item:hover { background: #fff5f5; }
-        .tz-zone--green .tz-zone__header { background: #16a34a; }
+        .tz-zone--green .tz-zone__header { background: #15803d; }
         .tz-zone--green .tz-zone__item:hover { background: #f0fdf4; }
         .tz-zone--blue  .tz-zone__header { background: #2563eb; }
         .tz-zone--blue  .tz-zone__item:hover { background: #eff6ff; }
@@ -127,18 +127,18 @@
         .tz-cta { background: linear-gradient(135deg, #16a34a, #15803d); color: #fff; text-align: center; padding: 3.5rem 2rem; }
         .tz-cta h2 { font-size: 1.75rem; font-weight: 800; margin: 0 0 0.5rem; }
         .tz-cta p { margin: 0 0 1.5rem; opacity: 0.9; }
-        .tz-cta a { display: inline-block; background: #fff; color: #16a34a; font-weight: 700; padding: 0.8rem 2rem; border-radius: 2rem; font-size: 0.95rem; transition: transform 0.15s; }
+        .tz-cta a { display: inline-block; background: #fff; color: #15803d; font-weight: 700; padding: 0.8rem 2rem; border-radius: 2rem; font-size: 0.95rem; transition: transform 0.15s; }
         .tz-cta a:hover { transform: translateY(-2px); }
 
         /* Footer */
-        .tz-footer { text-align: center; padding: 1.5rem; font-size: 0.8rem; color: #9ca3af; border-top: 1px solid #f3f4f6; }
-        .tz-footer a { color: #16a34a; }
+        .tz-footer { text-align: center; padding: 1.5rem; font-size: 0.8rem; color: #6b7280; border-top: 1px solid #f3f4f6; }
+        .tz-footer a { color: #15803d; text-decoration: underline; }
     </style>
 </head>
 <body>
     {% include 'nav.html' %}
     <div style="max-width:1100px;margin:0 auto;padding:1rem 1.5rem 0;">
-        <a href="{{ url_for('index') }}" style="display:inline-flex;align-items:center;gap:0.35rem;color:var(--brand-green,#16a34a);font-weight:600;font-size:0.9rem;text-decoration:none;">
+        <a href="{{ url_for('index') }}" style="display:inline-flex;align-items:center;gap:0.35rem;color:var(--brand-green-dark,#15803d);font-weight:600;font-size:0.9rem;text-decoration:none;">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
             Back to Home
         </a>

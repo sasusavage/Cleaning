@@ -3,43 +3,33 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    {% include '_seo_head.html' %}
     {% set company_name = site_settings.company_name if site_settings and site_settings.company_name else 'Done-Well Cleaning Limited' %}
-    <title>{{ company_name }} | {{ post.title }}</title>
-    <meta name="description" content="{{ post.meta_description or post.excerpt or (post.title ~ ' — read our latest cleaning tips and advice.') }}">
-    <meta name="robots" content="index, follow">
-    <link rel="canonical" href="https://done-wellcleaninglimited.org/blog/{{ post.slug }}">
     {% set company_logo = site_settings.logo_path if site_settings and site_settings.logo_path else '' %}
     {% set company_logo_url = (company_logo | media_url) if company_logo else '' %}
-    {% set _post_img = ('https://done-wellcleaninglimited.org/' ~ post.image_path) if post.image_path else (company_logo_url or 'https://done-wellcleaninglimited.org/favicon/apple-touch-icon.png') %}
-    {% set _post_desc = post.meta_description or post.excerpt or (post.title ~ ' — read our latest cleaning tips and advice from ' ~ company_name ~ '.') %}
-    <meta property="og:title" content="{{ post.title }} | {{ company_name }}">
+    {% set _canonical = seo.url('/blog/' ~ post.slug) %}
+    {% set _page_title = post.title ~ ' | Done-Well Cleaning' %}
+    {% set _post_img_rel = (post.image_path | media_url) if post.image_path else '' %}
+    {% set _post_img = (_post_img_rel if _post_img_rel.startswith('http') else seo.site_url ~ _post_img_rel) if _post_img_rel else (company_logo_url or seo.url('/android-chrome-512x512.png')) %}
+    {% set _post_desc = seo_meta_description(post.meta_description or post.excerpt or (post.title ~ ': cleaning tips and advice from ' ~ company_name ~ ', professional cleaners in Stevenage and Hertfordshire.')) %}
+    <title>{{ _page_title }}</title>
+    <meta name="description" content="{{ _post_desc }}">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <link rel="canonical" href="{{ _canonical }}">
+    <meta property="og:title" content="{{ post.title }}">
     <meta property="og:type" content="article">
-    <meta property="og:url" content="https://done-wellcleaninglimited.org/blog/{{ post.slug }}">
+    <meta property="og:url" content="{{ _canonical }}">
     <meta property="og:image" content="{{ _post_img }}">
     <meta property="og:description" content="{{ _post_desc }}">
     <meta property="og:site_name" content="{{ company_name }}">
     <meta property="og:locale" content="en_GB">
+    {% if post.published_at %}<meta property="article:published_time" content="{{ post.published_at.isoformat() if post.published_at.isoformat is defined else post.published_at }}">{% endif %}
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="{{ post.title }} | {{ company_name }}">
+    <meta name="twitter:title" content="{{ post.title }}">
     <meta name="twitter:description" content="{{ _post_desc }}">
     <meta name="twitter:image" content="{{ _post_img }}">
-    <link rel="icon" href="/favicon/favicon.ico" sizes="any">
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "BlogPosting",
-      "headline": {{ post.title | tojson }},
-      "description": {{ (post.meta_description or post.excerpt or '') | tojson }},
-      "url": "https://done-wellcleaninglimited.org/blog/{{ post.slug }}",
-      {% if post.image_path %}"image": "https://done-wellcleaninglimited.org/{{ post.image_path }}",{% endif %}
-      {% if post.published_at %}"datePublished": "{{ post.published_at.isoformat() if post.published_at.isoformat is defined else post.published_at }}",{% endif %}
-      "author": {"@type": "Organization", "name": {{ company_name | tojson }}},
-      "publisher": {"@type": "Organization", "name": {{ company_name | tojson }}}
-    }
-    </script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Merriweather:wght@400;700&display=swap" rel="stylesheet">
+    {# BlogPosting + BreadcrumbList, built in seo.py #}
+    {{ jsonld(seo_graph_blog_post(post)) }}
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <style>
         *, *::before, *::after { box-sizing: border-box; }
@@ -62,7 +52,7 @@
         .post-tag { background: #dcfce7; color: #166534; font-size: 0.72rem; font-weight: 600; padding: 0.2rem 0.55rem; border-radius: 2rem; text-transform: uppercase; letter-spacing: 0.03em; }
 
         .post-title { font-size: clamp(1.6rem, 4vw, 2.2rem); font-weight: 800; line-height: 1.25; margin: 0 0 0.75rem; color: #111827; }
-        .post-meta { font-size: 0.82rem; color: #9ca3af; margin-bottom: 1.5rem; }
+        .post-meta { font-size: 0.82rem; color: #6b7280; margin-bottom: 1.5rem; }
 
         .post-hero-img { width: 100%; max-height: 420px; object-fit: cover; border-radius: 1rem; margin-bottom: 2rem; display: block; }
 
@@ -71,19 +61,19 @@
         .post-content img { max-width: 100%; border-radius: 0.5rem; margin: 1rem 0; }
         .post-content ul, .post-content ol { padding-left: 1.5rem; }
         .post-content li { margin-bottom: 0.4em; }
-        .post-content a { color: #16a34a; }
+        .post-content a { color: #15803d; text-decoration: underline; }
         .post-content blockquote { border-left: 4px solid #16a34a; margin: 1.5rem 0; padding: 0.5rem 1.25rem; background: #f0fdf4; color: #374151; border-radius: 0 0.5rem 0.5rem 0; }
 
         .post-divider { border: none; border-top: 1px solid #e5e7eb; margin: 3rem 0; }
 
         .post-cta { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 1rem; padding: 2rem; text-align: center; }
-        .post-cta h3 { margin: 0 0 0.5rem; color: #166534; }
+        .post-cta h2 { margin: 0 0 0.5rem; color: #166534; font-size: 1.17em; }
         .post-cta p { margin: 0 0 1.25rem; color: #4b7a5c; font-size: 0.95rem; }
-        .post-cta a { display: inline-block; background: #16a34a; color: #fff; padding: 0.7rem 1.75rem; border-radius: 2rem; font-weight: 600; font-size: 0.95rem; transition: background 0.2s; }
+        .post-cta a { display: inline-block; background: #15803d; color: #fff; padding: 0.7rem 1.75rem; border-radius: 2rem; font-weight: 600; font-size: 0.95rem; transition: background 0.2s; }
         .post-cta a:hover { background: #15803d; text-decoration: none; }
 
-        .blog-footer { text-align: center; padding: 2rem; font-size: 0.8rem; color: #9ca3af; border-top: 1px solid #f3f4f6; }
-        .blog-footer a { color: #16a34a; }
+        .blog-footer { text-align: center; padding: 2rem; font-size: 0.8rem; color: #6b7280; border-top: 1px solid #f3f4f6; }
+        .blog-footer a { color: #15803d; text-decoration: underline; }
     </style>
 </head>
 <body>
@@ -108,7 +98,7 @@
         {% endif %}
 
         {% if post.image_path %}
-        <img class="post-hero-img" src="/{{ post.image_path }}" alt="{{ post.image_alt or post.title }}">
+        <img class="post-hero-img" src="{{ post.image_path | media_url }}" alt="{{ post.image_alt or post.title }}" fetchpriority="high" decoding="async">
         {% endif %}
 
         <div class="post-content">
@@ -118,7 +108,7 @@
         <hr class="post-divider">
 
         <div class="post-cta">
-            <h3>Ready for a spotless space?</h3>
+            <h2>Ready for a spotless space?</h2>
             <p>Book a professional clean with Done-Well Cleaning Limited today.</p>
             <a href="/services">View Our Services</a>
         </div>

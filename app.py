@@ -200,15 +200,16 @@ def _add_security_headers(response):
     # Referrer policy
     response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
     # Content Security Policy — restrict resource loading to own origin + known CDNs
+    # (GA4 = googletagmanager/google-analytics, consent banner = termly.io; both only load when configured, see seo.py)
     response.headers.setdefault(
         'Content-Security-Policy',
         "default-src 'self'; "
-        "script-src 'self' 'unsafe-inline' https://js.stripe.com https://maps.googleapis.com https://app.termly.io https://www.googletagmanager.com https://cdn.jsdelivr.net https://api.tomtom.com; "
+        "script-src 'self' 'unsafe-inline' blob: https://js.stripe.com https://maps.googleapis.com https://app.termly.io https://*.termly.io https://www.googletagmanager.com https://cdn.jsdelivr.net https://api.tomtom.com; "
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://api.tomtom.com; "
         "font-src 'self' https://fonts.gstatic.com; "
-        "img-src 'self' data: blob: https://res.cloudinary.com https://maps.gstatic.com https://maps.googleapis.com https://*.tile.openstreetmap.org https://api.tomtom.com https://*.api.tomtom.com https://images.unsplash.com; "
-        "frame-src https://js.stripe.com https://www.google.com https://www.openstreetmap.org; "
-        "connect-src 'self' blob: https://api.stripe.com https://api.tomtom.com https://*.api.tomtom.com; "
+        "img-src 'self' data: blob: https://res.cloudinary.com https://maps.gstatic.com https://maps.googleapis.com https://*.tile.openstreetmap.org https://api.tomtom.com https://*.api.tomtom.com https://images.unsplash.com https://*.google-analytics.com https://*.googletagmanager.com https://*.termly.io; "
+        "frame-src https://js.stripe.com https://www.google.com https://www.openstreetmap.org https://*.termly.io; "
+        "connect-src 'self' blob: https://api.stripe.com https://api.tomtom.com https://*.api.tomtom.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.termly.io; "
         "worker-src 'self' blob:; "
         "media-src 'self' data:; "
         "object-src 'none'; "
@@ -6734,15 +6735,22 @@ def fetch_site_content():
     return content
 
 
+_site_settings_column_checked = False
+
+
 def fetch_site_settings():
+    global _site_settings_column_checked
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
-    # Ensure company_phone column exists (safe to run every time — cached after first run)
-    try:
-        cursor.execute("ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS company_phone VARCHAR(50) NULL")
-        conn.commit()
-    except Exception:
-        conn.rollback()
+    # Ensure company_phone column exists once per process: ALTER TABLE takes an exclusive
+    # table lock even when the column is already there, so don't run it on every page view.
+    if not _site_settings_column_checked:
+        try:
+            cursor.execute("ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS company_phone VARCHAR(50) NULL")
+            conn.commit()
+            _site_settings_column_checked = True
+        except Exception:
+            conn.rollback()
     cursor.execute(
         "SELECT id, company_name, logo_path, company_phone FROM site_settings WHERE id = 1"
     )
@@ -14415,7 +14423,8 @@ def job_detail(job_id):
         app.logger.exception('Error fetching job detail for %s', job_id)
 
     if not job:
-        return redirect(url_for('index') + '#careers')
+        # A removed/closed job must answer 404 so search engines drop it (and its JobPosting).
+        abort(404)
 
     site_settings = {}
     try:
@@ -14487,7 +14496,7 @@ def service_detail_page(service_id):
         app.logger.exception('Error fetching service detail for %s', service_id)
 
     if not service:
-        return redirect(url_for('services_page'))
+        abort(404)
 
     try:
         site_settings = fetch_site_settings()
@@ -14556,71 +14565,80 @@ def _public_url(path):
     return f"{base}{normalized_path}"
 
 
+def _sitemap_date(value):
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, str) and value.strip():
+        return value.strip().split('T')[0].split(' ')[0]
+    return None
+
+
+def _seo_url(path):
+    """Absolute canonical URL (PUBLIC_BASE_URL/SITE_URL, else the production domain), never the request host."""
+    from seo import seo_settings
+    return seo_settings.url(path)
+
+
 @app.route('/sitemap.xml', methods=['GET'])
 def sitemap_xml():
-    home_url = _public_url(url_for('index'))
-    services_url = _public_url(url_for('services_page'))
-    base_urls = [
-        {'loc': home_url, 'lastmod': None, 'changefreq': 'daily', 'priority': '1.0'},
-        {'loc': services_url, 'lastmod': None, 'changefreq': 'daily', 'priority': '0.9'},
-    ]
-
+    """Every indexable public page. Legal pages, the review form and booking pages are noindex and left out."""
     service_urls = []
+    service_dates = []
     try:
-        services = fetch_services_from_db(include_inactive=False)
-        for service in services or []:
+        for service in fetch_services_from_db(include_inactive=False) or []:
             service_id = service.get('id')
             if not service_id:
                 continue
-            updated_value = service.get('updated_at') or service.get('created_at')
-            lastmod = None
-            if isinstance(updated_value, datetime):
-                lastmod = updated_value.date().isoformat()
-            elif isinstance(updated_value, str):
-                lastmod = updated_value.split('T')[0].split(' ')[0]
-            service_urls.append(
-                {
-                    'loc': _public_url(url_for('service_detail_page', service_id=int(service_id))),
-                    'lastmod': lastmod,
-                    'changefreq': 'weekly',
-                    'priority': '0.8'
-                }
-            )
+            lastmod = _sitemap_date(service.get('updated_at') or service.get('created_at'))
+            if lastmod:
+                service_dates.append(lastmod)
+            service_urls.append({'loc': _seo_url(f'/services/{int(service_id)}'), 'lastmod': lastmod,
+                                 'changefreq': 'weekly', 'priority': '0.8'})
     except Exception:
         app.logger.exception('Failed to build dynamic service URLs for sitemap.xml')
 
-    # Add blog posts to sitemap
     blog_urls = []
+    blog_dates = []
     try:
         ensure_blog_table()
         _conn = get_db_connection()
         _cur = _conn.cursor(dictionary=True)
-        _cur.execute("SELECT slug, updated_at FROM blog_posts WHERE is_published = TRUE ORDER BY id DESC")
+        _cur.execute("SELECT slug, updated_at, published_at FROM blog_posts WHERE is_published = TRUE ORDER BY published_at DESC NULLS LAST, id DESC")
         _posts = _cur.fetchall() or []
         _cur.close()
         _conn.close()
-        blog_index_url = _public_url(url_for('blog_index'))
-        blog_urls.append({'loc': blog_index_url, 'lastmod': None, 'changefreq': 'daily', 'priority': '0.8'})
         for _p in _posts:
-            _dt = _p.get('updated_at')
-            _lastmod = _dt.date().isoformat() if isinstance(_dt, datetime) else (str(_dt).split('T')[0].split(' ')[0] if _dt else None)
-            blog_urls.append({
-                'loc': _public_url(url_for('blog_post', slug=_p['slug'])),
-                'lastmod': _lastmod,
-                'changefreq': 'monthly',
-                'priority': '0.7'
-            })
+            _lastmod = _sitemap_date(_p.get('updated_at') or _p.get('published_at'))
+            if _lastmod:
+                blog_dates.append(_lastmod)
+            blog_urls.append({'loc': _seo_url(f"/blog/{urllib.parse.quote(str(_p['slug']))}"), 'lastmod': _lastmod,
+                              'changefreq': 'monthly', 'priority': '0.6'})
     except Exception:
         app.logger.exception('Failed to build blog URLs for sitemap.xml')
 
-    static_urls = [
-        {'loc': _public_url(url_for('tri_zonal_page')), 'lastmod': None, 'changefreq': 'monthly', 'priority': '0.8'},
-        {'loc': _public_url(url_for('privacy_policy')), 'lastmod': None, 'changefreq': 'yearly', 'priority': '0.4'},
-        {'loc': _public_url(url_for('terms_of_service')), 'lastmod': None, 'changefreq': 'yearly', 'priority': '0.4'},
-        {'loc': _public_url(url_for('cookie_policy')), 'lastmod': None, 'changefreq': 'yearly', 'priority': '0.4'},
-    ]
+    job_urls = []
+    try:
+        for _job in fetch_job_positions_from_db() or []:
+            if not _job.get('id'):
+                continue
+            job_urls.append({'loc': _seo_url(f"/jobs/{int(_job['id'])}"), 'lastmod': None,
+                             'changefreq': 'weekly', 'priority': '0.5'})
+    except Exception:
+        app.logger.exception('Failed to build job URLs for sitemap.xml')
 
-    all_urls = base_urls + static_urls + service_urls + blog_urls
+    latest_service = max(service_dates) if service_dates else None
+    all_urls = [
+        {'loc': _seo_url('/'), 'lastmod': latest_service, 'changefreq': 'weekly', 'priority': '1.0'},
+        {'loc': _seo_url('/services'), 'lastmod': latest_service, 'changefreq': 'weekly', 'priority': '0.9'},
+        *service_urls,
+        {'loc': _seo_url('/tri-zonal'), 'lastmod': None, 'changefreq': 'monthly', 'priority': '0.6'},
+        # /blog is noindex while it has no posts
+        *([{'loc': _seo_url('/blog'), 'lastmod': max(blog_dates) if blog_dates else None, 'changefreq': 'weekly', 'priority': '0.6'}] if blog_urls else []),
+        *blog_urls,
+        *job_urls,
+    ]
     lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     for item in all_urls:
         lines.append('  <url>')
@@ -14633,22 +14651,22 @@ def sitemap_xml():
             lines.append(f"    <priority>{xml_escape(item['priority'])}</priority>")
         lines.append('  </url>')
     lines.append('</urlset>')
-
-    payload = '\n'.join(lines)
-    return Response(payload, mimetype='application/xml')
+    return Response('\n'.join(lines), mimetype='application/xml')
 
 
 @app.route('/robots.txt', methods=['GET'])
 def robots_txt():
-    sitemap_url = _public_url(url_for('sitemap_xml'))
     body = (
         "User-agent: *\n"
         "Allow: /\n"
-        "Disallow: /admin/\n"
+        "Disallow: /admin\n"
         "Disallow: /api/\n"
         "Disallow: /payment/\n"
+        "Disallow: /booking/\n"
+        "Disallow: /dashboard\n"
+        "Disallow: /telegram/\n"
         "\n"
-        f"Sitemap: {sitemap_url}\n"
+        f"Sitemap: {_seo_url('/sitemap.xml')}\n"
     )
     return Response(body, mimetype='text/plain')
 
@@ -15650,6 +15668,21 @@ def admin_api_analytics_detailed():
 
 
 configure_telegram_error_log_handler()
+
+
+# SEO, analytics, structured data, static caching/compression (see seo.py)
+from seo import init_seo
+init_seo(
+    app,
+    get_db_connection=get_db_connection,
+    fetch_site_settings=fetch_site_settings,
+    fetch_footer_info=fetch_footer_info,
+    fetch_site_content=fetch_site_content,
+    fetch_contact_info=fetch_contact_info,
+    fetch_operating_bases=fetch_operating_bases,
+    fetch_services=fetch_services_from_db,
+    fetch_job_positions=fetch_job_positions_from_db,
+)
 
 
 if __name__ == '__main__':
