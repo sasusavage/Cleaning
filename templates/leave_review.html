@@ -26,20 +26,20 @@
         a { color: inherit; }
 
         /* Nav */
-        .topnav { background: #1e3a5f; padding: 0 1.5rem; height: 56px; display: flex; align-items: center; justify-content: space-between; }
+        .topnav { background: #0f1f35; padding: 0 1.5rem; height: 56px; display: flex; align-items: center; justify-content: space-between; }
         .topnav__brand { display: flex; align-items: center; gap: 0.75rem; text-decoration: none; }
         .topnav__logo { height: 36px; width: auto; }
         .topnav__name { color: #fff; font-weight: 700; font-size: 1rem; }
-        .topnav__back { color: rgba(255,255,255,0.75); font-size: 0.85rem; text-decoration: none; display: flex; align-items: center; gap: 0.35rem; }
+        .topnav__back { color: rgba(255,255,255,0.82); font-size: 0.9rem; font-weight: 600; text-decoration: none; display: flex; align-items: center; gap: 0.35rem; min-height: 44px; }
         .topnav__back:hover { color: #fff; }
 
         /* Page */
         .page { flex: 1; display: flex; align-items: flex-start; justify-content: center; padding: 2.5rem 1rem 3rem; }
-        .card { background: #fff; border-radius: 16px; box-shadow: 0 4px 24px rgba(0,0,0,0.08); max-width: 560px; width: 100%; overflow: hidden; }
-        .card__header { background: #1e3a5f; padding: 2rem 2rem 1.5rem; text-align: center; }
+        .card { background: #fff; border-radius: 16px; border: 1px solid #e4e7ec; box-shadow: 0 1px 3px rgba(15,23,42,0.08), 0 1px 2px rgba(15,23,42,0.04); max-width: 560px; width: 100%; overflow: hidden; }
+        .card__header { background: #0f1f35; padding: 2rem 2rem 1.5rem; text-align: center; }
         .card__header img { height: 48px; width: auto; margin-bottom: 0.75rem; }
-        .card__header h1 { margin: 0 0 0.35rem; font-size: 1.4rem; font-weight: 700; color: #fff; }
-        .card__header p { margin: 0; font-size: 0.9rem; color: rgba(255,255,255,0.75); }
+        .card__header h1 { margin: 0 0 0.35rem; font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; color: #fff; }
+        .card__header p { margin: 0; font-size: 0.95rem; color: rgba(255,255,255,0.82); }
         .card__body { padding: 2rem; }
 
         /* Google CTA */
@@ -56,10 +56,10 @@
 
         /* Form */
         .form-group { margin-bottom: 1.1rem; }
-        .form-group label { display: block; font-size: 0.82rem; font-weight: 600; color: #374151; margin-bottom: 0.35rem; text-transform: uppercase; letter-spacing: 0.04em; }
+        .form-group label { display: block; font-size: 0.875rem; font-weight: 600; color: #0f172a; margin-bottom: 0.35rem; }
         .form-group input, .form-group textarea {
-            width: 100%; padding: 0.6rem 0.85rem; border: 1px solid #d1d5db; border-radius: 8px;
-            font-size: 0.9rem; font-family: inherit; color: #1e293b; background: #fff;
+            width: 100%; min-height: 44px; padding: 0.65rem 0.85rem; border: 1px solid #cfd5dd; border-radius: 8px;
+            font-size: 1rem; font-family: inherit; color: #1e293b; background: #fff;
             transition: border-color 0.15s;
         }
         .form-group input:focus, .form-group textarea:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
@@ -73,20 +73,21 @@
         .star-btn.active { color: #f59e0b; }
 
         /* Submit */
-        .btn-submit { width: 100%; padding: 0.85rem; background: #1e3a5f; color: #fff; border: none; border-radius: 8px; font-size: 0.95rem; font-weight: 700; cursor: pointer; transition: background 0.15s; letter-spacing: 0.03em; text-transform: uppercase; }
-        .btn-submit:hover { background: #2563eb; }
+        .btn-submit { width: 100%; min-height: 48px; padding: 0.75rem 1.35rem; background: #15803d; color: #fff; border: 1.5px solid #15803d; border-radius: 10px; font-family: inherit; font-size: 1rem; font-weight: 600; cursor: pointer; transition: background-color 0.18s ease; }
+        .btn-submit:hover { background: #166534; border-color: #166534; }
+        .btn-submit:focus-visible, .google-cta:focus-visible, .success-box__google:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
         .btn-submit:disabled { opacity: 0.6; cursor: not-allowed; }
 
         .feedback { margin-top: 0.75rem; font-size: 0.875rem; text-align: center; min-height: 1.2em; }
         .feedback.is-error { color: #dc2626; }
-        .feedback.is-success { color: #16a34a; font-weight: 600; }
+        .feedback.is-success { color: #15803d; font-weight: 600; }
 
         /* Success state */
         .success-box { display: none; text-align: center; padding: 2rem; }
-        .success-box__icon { font-size: 3rem; margin-bottom: 0.75rem; }
-        .success-box h2 { margin: 0 0 0.5rem; font-size: 1.3rem; color: #1e3a5f; }
-        .success-box p { margin: 0; color: #6b7280; font-size: 0.9rem; }
-        .success-box__google { display: inline-flex; align-items: center; gap: 0.5rem; margin-top: 1.25rem; padding: 0.65rem 1.25rem; background: #1a73e8; color: #fff; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 0.875rem; }
+        .success-box__icon { display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 50%; background: #f0fdf4; color: #15803d; margin-bottom: 1rem; }
+        .success-box h2 { margin: 0 0 0.5rem; font-size: 1.375rem; letter-spacing: -0.02em; color: #0f172a; }
+        .success-box p { margin: 0; color: #475569; font-size: 0.95rem; line-height: 1.6; }
+        .success-box__google { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; margin-top: 1.25rem; padding: 0.65rem 1.25rem; background: #1a73e8; color: #fff; border-radius: 10px; text-decoration: none; font-weight: 600; font-size: 0.875rem; }
         .success-box__google:hover { background: #1557b0; }
 
         /* Footer */
@@ -167,7 +168,7 @@
             </div>
 
             <div class="success-box" id="review-success">
-                <div class="success-box__icon">🎉</div>
+                <div class="success-box__icon" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div>
                 <h2>Thank you for your review!</h2>
                 <p>We really appreciate your feedback. If you haven't already, please consider leaving a Google review too — it helps us reach more customers.</p>
                 <a class="success-box__google" href="https://g.page/r/CTMqHBkwbRbNEAI/review" target="_blank" rel="noopener noreferrer">

@@ -33,28 +33,28 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <style>
         *, *::before, *::after { box-sizing: border-box; }
-        body { margin: 0; font-family: 'Inter', Arial, sans-serif; background: #f8fafc; color: #1f2937; }
-        a { color: #16a34a; text-decoration: none; }
+        body { margin: 0; font-family: 'Inter', Arial, sans-serif; background: #fff; color: var(--text-primary); }
+        a { color: var(--brand-green-dark); text-decoration: none; }
         a:hover { text-decoration: underline; }
 
         .blog-nav { background: #fff; border-bottom: 1px solid #e5e7eb; padding: 0.9rem 2rem; display: flex; align-items: center; gap: 1rem; }
-        .blog-nav__brand { font-weight: 800; font-size: 1.05rem; color: #16a34a; }
+        .blog-nav__brand { font-weight: 800; font-size: 1.05rem; color: #15803d; }
         .blog-nav__links { display: flex; gap: 1rem; margin-left: auto; font-size: 0.88rem; }
         .blog-nav__links a { color: #374151; opacity: 0.75; transition: opacity 0.15s; }
         .blog-nav__links a:hover { opacity: 1; }
 
-        .post-wrap { max-width: 760px; margin: 3rem auto 6rem; padding: 0 1.25rem; }
+        .post-wrap { max-width: 760px; margin: clamp(1.5rem, 1rem + 2vw, 3rem) auto 6rem; padding: 0 var(--section-pad-x); }
 
-        .post-back { display: inline-flex; align-items: center; gap: 0.35rem; color: #6b7280; font-size: 0.88rem; margin-bottom: 1.5rem; transition: color 0.15s; }
-        .post-back:hover { color: #16a34a; text-decoration: none; }
+        .post-back { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 44px; color: var(--brand-green-dark); font-weight: 600; font-size: 0.9375rem; margin-bottom: 1rem; }
+        .post-back:hover { text-decoration: underline; text-underline-offset: 0.2em; }
 
         .post-tags { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.75rem; }
         .post-tag { background: #dcfce7; color: #166534; font-size: 0.72rem; font-weight: 600; padding: 0.2rem 0.55rem; border-radius: 2rem; text-transform: uppercase; letter-spacing: 0.03em; }
 
-        .post-title { font-size: clamp(1.6rem, 4vw, 2.2rem); font-weight: 800; line-height: 1.25; margin: 0 0 0.75rem; color: #111827; }
-        .post-meta { font-size: 0.82rem; color: #6b7280; margin-bottom: 1.5rem; }
+        .post-title { font-size: clamp(1.9rem, 1.3rem + 2.4vw, 2.75rem); font-weight: 700; line-height: 1.15; letter-spacing: -0.025em; margin: 0 0 0.75rem; color: var(--text-primary); text-wrap: balance; }
+        .post-meta { font-size: 0.875rem; color: var(--text-muted); margin-bottom: 2rem; }
 
-        .post-hero-img { width: 100%; max-height: 420px; object-fit: cover; border-radius: 1rem; margin-bottom: 2rem; display: block; }
+        .post-hero-img { width: 100%; aspect-ratio: 16 / 9; height: auto; object-fit: cover; border-radius: var(--radius-large); margin-bottom: 2.5rem; display: block; }
 
         .post-content { font-family: 'Merriweather', Georgia, serif; font-size: 1.05rem; line-height: 1.85; color: #374151; }
         .post-content h2, .post-content h3 { font-family: 'Inter', Arial, sans-serif; color: #111827; margin-top: 2em; }
@@ -66,13 +66,12 @@
 
         .post-divider { border: none; border-top: 1px solid #e5e7eb; margin: 3rem 0; }
 
-        .post-cta { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 1rem; padding: 2rem; text-align: center; }
-        .post-cta h2 { margin: 0 0 0.5rem; color: #166534; font-size: 1.17em; }
-        .post-cta p { margin: 0 0 1.25rem; color: #4b7a5c; font-size: 0.95rem; }
-        .post-cta a { display: inline-block; background: #15803d; color: #fff; padding: 0.7rem 1.75rem; border-radius: 2rem; font-weight: 600; font-size: 0.95rem; transition: background 0.2s; }
-        .post-cta a:hover { background: #15803d; text-decoration: none; }
+        .post-cta { background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-large); padding: 2rem; text-align: center; }
+        .post-cta h2 { margin: 0 0 0.5rem; color: var(--text-primary); font-size: 1.375rem; letter-spacing: -0.02em; }
+        .post-cta p { margin: 0 0 1.25rem; color: var(--text-secondary); font-size: 1rem; }
+        .post-cta a:hover { text-decoration: none; }
 
-        .blog-footer { text-align: center; padding: 2rem; font-size: 0.8rem; color: #6b7280; border-top: 1px solid #f3f4f6; }
+        .blog-footer { text-align: center; padding: 2rem; font-size: 0.875rem; color: var(--text-muted); border-top: 1px solid var(--border); }
         .blog-footer a { color: #15803d; text-decoration: underline; }
     </style>
 </head>
@@ -110,7 +109,7 @@
         <div class="post-cta">
             <h2>Ready for a spotless space?</h2>
             <p>Book a professional clean with Done-Well Cleaning Limited today.</p>
-            <a href="/services">View Our Services</a>
+            <a class="button button--primary" href="/services">View our services</a>
         </div>
     </main>
 
