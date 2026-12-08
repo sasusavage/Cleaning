@@ -15630,6 +15630,21 @@ def admin_api_analytics_detailed():
 configure_telegram_error_log_handler()
 
 
+# SEO, analytics, structured data, static caching/compression (see seo.py)
+from seo import init_seo
+init_seo(
+    app,
+    get_db_connection=get_db_connection,
+    fetch_site_settings=fetch_site_settings,
+    fetch_footer_info=fetch_footer_info,
+    fetch_site_content=fetch_site_content,
+    fetch_contact_info=fetch_contact_info,
+    fetch_operating_bases=fetch_operating_bases,
+    fetch_services=fetch_services_from_db,
+    fetch_job_positions=fetch_job_positions_from_db,
+)
+
+
 if __name__ == '__main__':
     # Ensure login_attempts table exists for persistent brute-force protection
     try:
