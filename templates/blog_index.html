@@ -96,7 +96,7 @@
         <div class="blog-grid">
             {% for post in posts %}
             <article class="blog-card">
-                <a href="/blog/{{ post.slug }}">
+                <a href="/blog/{{ post.slug }}" aria-label="{{ post.title }}" tabindex="-1">
                     {% if post.image_path %}
                     <img class="blog-card__img" src="/{{ post.image_path }}" alt="{{ post.image_alt or post.title }}" loading="lazy" decoding="async">
                     {% else %}

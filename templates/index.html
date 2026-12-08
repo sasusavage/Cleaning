@@ -2441,7 +2441,7 @@
             io.observe(mapEl);
         })();
     </script>
-    <script src="{{ url_for('static', filename='script.js') }}"></script>
+    <script src="{{ url_for('static', filename='script.js') }}" defer></script>{# all of script.js runs on DOMContentLoaded, so defer is safe and lets the page paint first #}
 
     <!-- Contract Agreement Modal -->
     <!-- Contract modal -->
