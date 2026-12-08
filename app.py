@@ -404,6 +404,20 @@ def generate_unique_ref_id(cursor, attempts=5):
     return uuid4().hex.upper()
 
 
+def _sniff_image_type(header):
+    """Image type from the first bytes ('png', 'jpeg', 'gif', 'webp') or None. Replaces imghdr (removed in Python 3.13)."""
+    header = header or b''
+    if header.startswith(b'\x89PNG\r\n\x1a\n'):
+        return 'png'
+    if header[:3] == b'\xff\xd8\xff':
+        return 'jpeg'
+    if header[:6] in (b'GIF87a', b'GIF89a'):
+        return 'gif'
+    if header[:4] == b'RIFF' and header[8:12] == b'WEBP':
+        return 'webp'
+    return None
+
+
 def save_file(file, folder, allowed_extensions=None):
     if not file or not file.filename:
         return None
@@ -415,10 +429,9 @@ def save_file(file, folder, allowed_extensions=None):
     _img_exts = IMAGE_EXTENSIONS if allowed_extensions is None else (allowed_extensions & IMAGE_EXTENSIONS)
     ext = os.path.splitext(secure_filename(file.filename))[1].lower().lstrip('.')
     if ext in _img_exts:
-        import imghdr as _imghdr
         header = file.read(16)
         file.seek(0)
-        detected = _imghdr.what(None, h=header)
+        detected = _sniff_image_type(header)
         _allowed_img_mimes = {'png', 'jpeg', 'webp', 'gif', 'jpg'}
         if detected not in _allowed_img_mimes and detected != 'jpeg':
             raise ValueError('File content does not match an allowed image type.')
@@ -14392,8 +14405,7 @@ def admin_api_blog_create():
             # Validate MIME type from file content (not just filename)
             header = img_file.read(16)
             img_file.seek(0)
-            import imghdr as _imghdr
-            detected = _imghdr.what(None, h=header)
+            detected = _sniff_image_type(header)
             detected_mime = f"image/{detected}" if detected else (img_file.mimetype or '')
             if detected_mime not in _allowed_img_mimes and (img_file.mimetype or '') not in _allowed_img_mimes:
                 return jsonify({'error': 'File content does not match an allowed image type.'}), 400
@@ -14478,8 +14490,7 @@ def admin_api_blog_update(post_id):
                 return jsonify({'error': 'Only PNG, JPG, JPEG, WEBP, GIF images are allowed.'}), 400
             header = img_file.read(16)
             img_file.seek(0)
-            import imghdr as _imghdr
-            detected = _imghdr.what(None, h=header)
+            detected = _sniff_image_type(header)
             detected_mime = f"image/{detected}" if detected else (img_file.mimetype or '')
             if detected_mime not in _allowed_img_mimes and (img_file.mimetype or '') not in _allowed_img_mimes:
                 cursor.close()
