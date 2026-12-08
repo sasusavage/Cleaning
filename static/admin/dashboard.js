@@ -1718,6 +1718,14 @@ async function saveContractSchedule() {
     }
 }
 
+// Keep the service day in step with the chosen date (the server rejects a day that does not match)
+document.getElementById('contract-schedule-date').addEventListener('change', function () {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(this.value || '');
+    if (!m) return;
+    document.getElementById('contract-schedule-day').value =
+        new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-GB', { weekday: 'long' });
+});
+
 // Close modal on backdrop click
 document.getElementById('contract-schedule-modal').addEventListener('click', function(e) {
     if (e.target === this) closeContractScheduleModal();

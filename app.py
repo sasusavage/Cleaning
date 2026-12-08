@@ -11924,6 +11924,13 @@ def admin_update_contract_api(contract_id):
             if day_value and day_value not in set(calendar.day_name):
                 return jsonify({'error': 'Choose a valid service day.'}), 400
             updates['service_day'] = day_value or None
+        if 'next_service_date' in updates:
+            # The date is the source of truth (the reminder run derives service_day from it):
+            # keep the day in step and move the reminder with the visit, which used to keep its old time.
+            visit_weekday = calendar.day_name[parse_preferred_date(updates['next_service_date']).weekday()]
+            if updates.get('service_day') and updates['service_day'] != visit_weekday:
+                return jsonify({'error': f'The new date is a {visit_weekday}. Choose {visit_weekday} (or Auto) as the service day.'}), 400
+            updates['service_day'] = visit_weekday
         if 'preferred_time' in updates:
             updates['preferred_time'] = sanitize_text(updates['preferred_time'], 32) or None
         if 'reminder_enabled' in updates:
@@ -11940,6 +11947,13 @@ def admin_update_contract_api(contract_id):
         # Fetch current contract so we can detect schedule changes and get contact info
         cursor.execute("SELECT * FROM contracts WHERE id = %s LIMIT 1", (contract_id,))
         existing = cursor.fetchone() or {}
+        if not existing:
+            cursor.close()
+            conn.close()
+            return jsonify({'error': 'Contract not found.'}), 404
+        if 'next_service_date' in updates and not updates.get('next_reminder_at'):
+            updates['next_reminder_at'] = calculate_next_reminder_at(
+                updates['next_service_date'], updates.get('frequency') or existing.get('frequency'))
 
         set_parts = [f"{k} = %s" for k in updates]
         values = list(updates.values())
