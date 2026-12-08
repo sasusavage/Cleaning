@@ -1242,9 +1242,10 @@ def update_email_settings(payload):
 
     smtp_username = sanitize_text(payload.get('smtp_username'), 150)
     smtp_password_raw = payload.get('smtp_password')
-    use_tls = 1 if str(payload.get('use_tls')).strip().lower() in {'1', 'true', 'yes', 'on'} else 0
-    use_ssl = 1 if str(payload.get('use_ssl')).strip().lower() in {'1', 'true', 'yes', 'on'} else 0
-    is_active = 1 if str(payload.get('is_active')).strip().lower() in {'1', 'true', 'yes', 'on'} else 0
+    # bools, not 0/1: the adapter sends '1'/'0', which BOOLEAN and SMALLINT columns both accept
+    use_tls = str(payload.get('use_tls')).strip().lower() in {'1', 'true', 'yes', 'on'}
+    use_ssl = str(payload.get('use_ssl')).strip().lower() in {'1', 'true', 'yes', 'on'}
+    is_active = str(payload.get('is_active')).strip().lower() in {'1', 'true', 'yes', 'on'}
 
     # Resend API key
     resend_api_key_raw = payload.get('resend_api_key')
@@ -3789,8 +3790,10 @@ def upsert_travel_settings(payload):
     price_per_minute = normalize_price_value(payload.get('price_per_minute'))
     extended_price_per_minute = normalize_price_value(payload.get('extended_price_per_minute'))
     max_service_radius_miles = normalize_price_value(payload.get('max_service_radius_miles'))
-    enable_travel_pricing = int(bool(str_to_bool(payload.get('enable_travel_pricing'))))
-    ask_for_postcode = int(bool(str_to_bool(payload.get('ask_for_postcode'))))
+    # Python bools (sent as '1'/'0' by the adapter) fit both BOOLEAN and SMALLINT flag columns;
+    # plain 0/1 integers are rejected by BOOLEAN columns, which is what ensure_travel_tables() creates.
+    enable_travel_pricing = bool(str_to_bool(payload.get('enable_travel_pricing')))
+    ask_for_postcode = bool(str_to_bool(payload.get('ask_for_postcode')))
 
     if price_per_minute is None:
         price_per_minute = 0
@@ -4473,7 +4476,9 @@ def upsert_operating_base(payload, base_id=None):
             """,
             (name, postcode, latitude, longitude, is_active)
         )
-        base_id = cursor.fetchone()[0]
+        # dictionary cursor: the row is a dict, so [0] raised KeyError and no new base was ever saved
+        inserted = cursor.fetchone()
+        base_id = inserted['id'] if isinstance(inserted, dict) else inserted[0]
 
     conn.commit()
     cursor.close()
@@ -4487,7 +4492,7 @@ def set_operating_base_active(base_id, is_active=True):
     cursor = conn.cursor()
     cursor.execute(
         "UPDATE operating_bases SET is_active=%s WHERE id=%s",
-        (1 if is_active else 0, base_id)
+        (bool(is_active), base_id)
     )
     conn.commit()
     cursor.close()
