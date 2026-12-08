@@ -1235,9 +1235,9 @@ def update_email_settings(payload):
 
     smtp_username = sanitize_text(payload.get('smtp_username'), 150)
     smtp_password_raw = payload.get('smtp_password')
-    use_tls = 1 if str(payload.get('use_tls')).strip().lower() in {'1', 'true', 'yes', 'on'} else 0
-    use_ssl = 1 if str(payload.get('use_ssl')).strip().lower() in {'1', 'true', 'yes', 'on'} else 0
-    is_active = 1 if str(payload.get('is_active')).strip().lower() in {'1', 'true', 'yes', 'on'} else 0
+    use_tls = str(payload.get('use_tls')).strip().lower() in {'1', 'true', 'yes', 'on'}
+    use_ssl = str(payload.get('use_ssl')).strip().lower() in {'1', 'true', 'yes', 'on'}
+    is_active = str(payload.get('is_active')).strip().lower() in {'1', 'true', 'yes', 'on'}
 
     # Resend API key
     resend_api_key_raw = payload.get('resend_api_key')
@@ -2169,10 +2169,10 @@ def update_request_email_flags(request_id, admin_sent=None, user_sent=None):
     values = []
     if admin_sent is not None:
         fields.append('email_sent_admin = %s')
-        values.append(1 if admin_sent else 0)
+        values.append(bool(admin_sent))
     if user_sent is not None:
         fields.append('email_sent_user = %s')
-        values.append(1 if user_sent else 0)
+        values.append(bool(user_sent))
 
     if not fields:
         return
@@ -10541,7 +10541,7 @@ def submit_testimonial():
 
         # is_verified_customer is a smallint/tinyint column on both engines,
         # so send 1/0 — a Python bool becomes a Postgres boolean and won't cast.
-        verified_flag = 1 if is_verified else 0
+        verified_flag = bool(is_verified)
 
         # Insert the testimonial
         cursor.execute("""
