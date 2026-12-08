@@ -6374,7 +6374,7 @@ DEFAULT_HERO_CONTENT = {
 
 DEFAULT_SITE_SETTINGS = {
     'id': 1,
-    'company_name': 'Done-well cleaning limited.org',
+    'company_name': 'Done-Well Cleaning Limited',
     'logo_path': None,
     'company_phone': '+44 7795 595867'
 }
