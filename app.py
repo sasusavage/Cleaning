@@ -203,6 +203,14 @@ def internal_error(e):
     return render_template('500.html'), 500
 
 
+@app.errorhandler(413)
+def request_too_large(e):
+    message = 'The files you attached are too large in total (the limit is 15 MB). Please send smaller copies.'
+    if request.path.startswith('/api/'):
+        return jsonify({'error': message}), 413
+    return message, 413
+
+
 @app.errorhandler(404)
 def not_found_error(e):
     if request.accept_mimetypes.accept_json and not request.accept_mimetypes.accept_html:
@@ -503,6 +511,19 @@ def sanitize_text(value, max_length=None):
     if value is None:
         return ''
     cleaned = re.sub(r'\s+', ' ', str(value)).strip()
+    cleaned = cleaned.replace('<', '').replace('>', '')
+    if max_length is not None:
+        cleaned = cleaned[:max_length]
+    return cleaned
+
+
+def sanitize_multiline_text(value, max_length=None):
+    """Like sanitize_text but keeps line breaks (collapses other runs of spaces)."""
+    if value is None:
+        return ''
+    text = str(value).replace('\r\n', '\n').replace('\r', '\n')
+    lines = [re.sub(r'[^\S\n]+', ' ', line).strip() for line in text.split('\n')]
+    cleaned = re.sub(r'\n{3,}', '\n\n', '\n'.join(lines)).strip()
     cleaned = cleaned.replace('<', '').replace('>', '')
     if max_length is not None:
         cleaned = cleaned[:max_length]
@@ -1258,7 +1279,8 @@ def prepare_request_payload(raw_payload, remote_addr=None):
     subject = sanitize_text(payload.get('subject'), 255) or ''
     service_name = sanitize_text(payload.get('service') or payload.get('service_name'), 255)
     job_position = sanitize_text(payload.get('job_position') or payload.get('position'), 255)
-    message = sanitize_text(payload.get('message'))
+    # Job applications carry a multi-line summary; keep its line breaks.
+    message = sanitize_multiline_text(payload.get('message')) if request_type == 'job' else sanitize_text(payload.get('message'))
     context_page = sanitize_text(payload.get('context_page'), 255)
     source = sanitize_text(payload.get('source'), 100) or 'web'
 
@@ -1957,7 +1979,8 @@ def send_request_notifications(request_record, attachments=None):
             location_info=location_info,
             assigned_base_info=assigned_base_info,
             logo_url=logo_url,
-            company_phone=company_phone
+            company_phone=company_phone,
+            admin_url=f"{request_record.get('_app_base_url') or _get_app_base_url()}/admin/dashboard"
         )
     except Exception:
         app.logger.exception('Failed to render admin email template.')
@@ -1965,6 +1988,12 @@ def send_request_notifications(request_record, attachments=None):
     admin_text = build_request_summary_text(context)
 
     admin_subject = f"New {context.get('request_type', 'service')} request from {context.get('name')}"
+    is_job_request = context.get('request_type') == 'job'
+    request_meta = context.get('metadata') or {}
+    if is_job_request:
+        admin_subject = f"New job application: {context.get('job_position') or 'General'} – {context.get('name')}"
+        if request_meta.get('is_form_upload'):
+            admin_subject += ' (completed form uploaded)'
     if is_survey_request:
         admin_subject = f"Survey request – action needed ({context.get('name')})"
         admin_text = "Survey request – pricing TBD. No payment taken. Please arrange a site visit.\n\n" + admin_text
@@ -2001,6 +2030,11 @@ def send_request_notifications(request_record, attachments=None):
         _cancel_token = _make_cancel_token(_ref_id) if _ref_id else ''
         _base_url = _get_app_base_url()
         _cancel_url = f"{_base_url}/booking/cancel?ref={_ref_id}&token={_cancel_token}" if _ref_id else ''
+        if is_job_request:
+            _cancel_url = ''  # nothing to cancel for a job application
+        # Applicants get back only their own completed-application PDF, not every uploaded file.
+        _applicant_copy_name = request_meta.get('applicant_copy_filename')
+        applicant_attachments = [a for a in attachments if _applicant_copy_name and a.get('filename') == _applicant_copy_name]
         try:
             user_html = render_template(
                 'emails/request_user.html',
@@ -2014,7 +2048,8 @@ def send_request_notifications(request_record, attachments=None):
                 is_survey_request=is_survey_request,
                 contract_data=contract_email_data,
                 company_phone=company_phone,
-                cancel_url=_cancel_url
+                cancel_url=_cancel_url,
+                applicant_copy_attached=bool(applicant_attachments)
             )
         except Exception:
             app.logger.exception('Failed to render user confirmation email template.')
@@ -2022,12 +2057,16 @@ def send_request_notifications(request_record, attachments=None):
         service_name_for_subject = context.get('service_name') or context.get('request_type') or 'service'
         payment_info_for_subject = service_flow.get('payment') or {}
         is_paid_for_subject = bool(payment_info_for_subject.get('is_paid'))
-        is_full_application = bool((context.get('metadata') or {}).get('is_full_application'))
-        if is_full_application:
-            user_subject = f"Your application has been received – {context.get('job_position') or 'Done-Well Cleaning'}"
+        if is_job_request:
+            user_subject = f"We've received your application – {context.get('job_position') or 'Done-Well Cleaning'}"
             user_text = (
-                "Thanks for completing your application! A copy of everything you submitted is attached to this "
-                "email for your records.\n\n" + build_request_summary_text(context)
+                "Thank you for applying to join the Done-Well Cleaning team. We've received your application and "
+                "our recruitment team will review it. If it is a good match we'll contact you to arrange a chat "
+                "or interview.\n\n"
+                + ("A copy of your completed application is attached for your records.\n\n" if applicant_attachments else '')
+                + f"Application reference: {context.get('ref_id') or ''}\n"
+                + f"Position: {context.get('job_position') or ''}\n\n"
+                + "Questions? Reply to this email or call us on 07795 595867.\n\nDone-Well Cleaning Limited"
             )
         elif is_survey_request:
             user_subject = f"Survey request received – {service_name_for_subject}"
@@ -2049,7 +2088,7 @@ def send_request_notifications(request_record, attachments=None):
             text_body=user_text,
             recipients=[user_email],
             settings=settings,
-            attachments=attachments if is_full_application else None,
+            attachments=(applicant_attachments or None) if is_job_request else None,
             reply_to=settings.get('reply_to') or settings.get('sender_email'),
             error_context='request_user_notification',
             request_id=request_record.get('id'),
@@ -2070,6 +2109,7 @@ def queue_request_notifications(request_record, attachments=None):
         return
 
     record_copy = dict(request_record)
+    record_copy.setdefault('_app_base_url', _get_app_base_url())  # captured while the request context exists
     attachments_copy = [dict(item) for item in (attachments or [])]
 
     def _deliver():
@@ -6140,7 +6180,7 @@ def sync_service_request_status(request_id, new_status):
 def fetch_job_positions_from_db():
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT id, title, description, image_path FROM job_positions")
+    cursor.execute("SELECT id, title, description, image_path FROM job_positions ORDER BY id")
     jobs = cursor.fetchall()
     cursor.close()
     conn.close()
@@ -7334,6 +7374,112 @@ _FULL_APP_SUMMARY_GROUPS = {
     'rtw': ['Yes', 'No', 'Unsure'],
 }
 
+# ── Careers: application uploads ─────────────────────────────────────────────
+JOB_FILE_EXTENSIONS = {'pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png', 'webp'}
+JOB_FILE_MAX_BYTES = 10 * 1024 * 1024          # per file
+JOB_UPLOAD_TOTAL_MAX_BYTES = 15 * 1024 * 1024  # all files in one application (request cap is 16 MB)
+JOB_FORM_MAX_FILES = 5                          # e.g. one photo per page of a hand-filled form
+_JOB_FILE_SIGNATURES = {
+    'pdf': (b'%PDF',),
+    'doc': (b'\xd0\xcf\x11\xe0',),
+    'docx': (b'PK\x03\x04',),
+    'png': (b'\x89PNG',),
+    'jpg': (b'\xff\xd8\xff',),
+    'jpeg': (b'\xff\xd8\xff',),
+    'webp': (b'RIFF',),
+}
+_JOB_ANSWER_KEY_RE = re.compile(r'^[a-z0-9_]{1,80}$')
+JOB_ANSWER_MAX_CHARS = 2000
+JOB_ANSWER_MAX_KEYS = 400
+JOB_APPLICATIONS_PER_HOUR = 6
+
+
+def _job_file_size(file_storage):
+    stream = file_storage.stream
+    try:
+        stream.seek(0, os.SEEK_END)
+        size = stream.tell()
+        stream.seek(0)
+        return size
+    except (OSError, ValueError, AttributeError):
+        return file_storage.content_length or 0
+
+
+def validate_job_file(file_storage, label):
+    """Returns (error_message or None, size_in_bytes). Checks type by extension and content."""
+    name = file_storage.filename or 'file'
+    ext = name.rsplit('.', 1)[-1].lower() if '.' in name else ''
+    if ext not in JOB_FILE_EXTENSIONS:
+        return (f'{label}: "{name}" is not a file type we accept. Please upload a PDF, a Word document '
+                f'(.doc or .docx) or a photo (JPG or PNG).'), 0
+    size = _job_file_size(file_storage)
+    if size <= 0:
+        return f'{label}: "{name}" is empty. Please choose the file again.', 0
+    if size > JOB_FILE_MAX_BYTES:
+        return (f'{label}: "{name}" is {size / (1024 * 1024):.1f} MB. Each file can be up to 10 MB - '
+                f'please save a smaller copy (or take the photo at a lower resolution) and try again.'), size
+    head = file_storage.stream.read(8)
+    file_storage.stream.seek(0)
+    if not any(head.startswith(sig) for sig in _JOB_FILE_SIGNATURES[ext]):
+        return f'{label}: "{name}" does not look like a valid {ext.upper()} file. Please check the file and try again.', size
+    return None, size
+
+
+def _ascii_filename_part(text, max_length=60):
+    text = job_application_form._transliterate(str(text or ''))
+    return re.sub(r'[^A-Za-z0-9 .,()&\'-]+', ' ', text).strip()[:max_length].strip()
+
+
+def _renamed_upload(file_storage, prefix):
+    """Gives an uploaded file a self-explanatory name, e.g. 'CV - Jane Smith.pdf'."""
+    original = file_storage.filename or 'file'
+    ext = original.rsplit('.', 1)[-1].lower() if '.' in original else ''
+    base = _ascii_filename_part(original.rsplit('.', 1)[0], 40)
+    file_storage.filename = f'{prefix} - {base}.{ext}' if base else f'{prefix}.{ext}'
+    return file_storage
+
+
+def _uk_now():
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo('Europe/London'))
+    except Exception:
+        return datetime.now(timezone.utc)
+
+
+def _client_ip():
+    return request.headers.get('X-Forwarded-For', request.remote_addr or '').split(',')[0].strip()
+
+
+def _clean_job_answers(raw):
+    answers = {}
+    if not isinstance(raw, dict):
+        return answers
+    for key, value in list(raw.items())[:JOB_ANSWER_MAX_KEYS]:
+        if not isinstance(key, str) or not _JOB_ANSWER_KEY_RE.match(key):
+            continue
+        if isinstance(value, bool):
+            if value:
+                answers[key] = True
+        elif isinstance(value, (str, int, float)):
+            text = job_application_form.clean_answer(value)[:JOB_ANSWER_MAX_CHARS]
+            if text:
+                answers[key] = text
+    return answers
+
+
+def _apply_position_to_answers(answers, position_title):
+    """Ticks the matching 'Position' box on the form, or 'Other' with the job title written in."""
+    if any(k.startswith('pos__') and k != 'pos__other_text' and v for k, v in answers.items()):
+        return
+    wanted = job_application_form.slugify(position_title)
+    for label in _FULL_APP_SUMMARY_GROUPS['pos'][:-1]:
+        if job_application_form.slugify(label) == wanted:
+            answers[f'pos__{wanted}'] = True
+            return
+    answers['pos__other'] = True
+    answers.setdefault('pos__other_text', position_title)
+
 
 def _selected_checkbox_labels(answers, prefix):
     options = _FULL_APP_SUMMARY_GROUPS.get(prefix, [])
@@ -7343,14 +7489,15 @@ def _selected_checkbox_labels(answers, prefix):
 def build_full_application_summary(answers):
     answers = answers or {}
     lines = []
-    positions = _selected_checkbox_labels(answers, 'pos')
-    if positions:
-        lines.append(f"Position(s) applied for: {', '.join(positions)}")
+    if answers.get('position_title'):
+        lines.append(f"Position applied for: {answers.get('position_title')}")
     worktypes = _selected_checkbox_labels(answers, 'worktype')
     if worktypes:
         lines.append(f"Type of work preferred: {', '.join(worktypes)}")
     if answers.get('pref_area'):
         lines.append(f"Preferred area(s) of work: {answers.get('pref_area')}")
+    if answers.get('postcode'):
+        lines.append(f"Postcode: {answers.get('postcode')}")
     rtw = _selected_checkbox_labels(answers, 'rtw')
     if rtw:
         lines.append(f"Right to work in the UK: {', '.join(rtw)}")
@@ -7366,6 +7513,8 @@ def build_full_application_summary(answers):
     ref_names = [n for n in ref_names if n]
     if ref_names:
         lines.append(f"References provided: {', '.join(ref_names)}")
+    if answers.get('signature_method') == 'typed':
+        lines.append('Signature: typed name (no drawn signature)')
     lines.append('')
     lines.append('Full answers are in the attached completed application PDF.')
     return '\n'.join(lines)
@@ -7376,75 +7525,219 @@ def _decode_signature_data_url(data_url):
         return None
     if not data_url.startswith('data:image/png;base64,'):
         return None
+    if len(data_url) > 2 * 1024 * 1024:
+        return None
     try:
-        return base64.b64decode(data_url.split(',', 1)[1])
+        raw = base64.b64decode(data_url.split(',', 1)[1], validate=True)
     except (ValueError, TypeError):
         return None
+    return raw if raw.startswith(b'\x89PNG') else None
 
 
 @app.route('/api/apply-job-full', methods=['POST'])
 def apply_job_full():
-    data = request.get_json(silent=True) or {}
-    answers = data.get('answers') or {}
-    if not isinstance(answers, dict):
+    """Online application. Body: JSON {answers, signature_image, signature_mode, position}
+    or multipart with a 'payload' field holding that JSON plus an optional 'cv' file."""
+    cv_file = None
+    if request.content_type and 'multipart/form-data' in request.content_type:
+        try:
+            data = json.loads(request.form.get('payload') or '{}')
+        except ValueError:
+            data = None
+        cv_file = request.files.get('cv')
+        if cv_file is not None and not cv_file.filename:
+            cv_file = None
+    else:
+        data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get('answers') or {}, dict):
         return jsonify({'error': 'Invalid application data.'}), 400
+    answers = _clean_job_answers(data.get('answers') or {})
 
+    position_title = sanitize_text(answers.get('position_title') or data.get('position'), 255)
     full_name = sanitize_text(answers.get('full_name'), 150)
     email = sanitize_email(answers.get('email'))
     phone = sanitize_phone(answers.get('phone'))
     declaration_name = sanitize_text(answers.get('decl_name'), 150)
-    signature_bytes = _decode_signature_data_url(data.get('signature_image'))
+    signature_mode = 'typed' if data.get('signature_mode') == 'typed' else 'drawn'
+    signature_bytes = _decode_signature_data_url(data.get('signature_image')) if signature_mode == 'drawn' else None
 
+    errors = {}
+    if not position_title:
+        errors['position_title'] = 'Please choose the position you are applying for.'
     if not full_name:
-        return jsonify({'error': 'Please enter your full legal name.'}), 400
+        errors['full_name'] = 'Please enter your full legal name.'
     if not email:
-        return jsonify({'error': 'Please enter a valid email address.'}), 400
+        errors['email'] = 'Please enter a valid email address, e.g. name@example.com.'
     if not phone:
-        return jsonify({'error': 'Please enter a phone number so we can reach you.'}), 400
+        errors['phone'] = 'Please enter a phone number we can call you on (at least 7 digits).'
+    if not any(answers.get(f'rtw__{opt}') for opt in ('yes', 'no', 'unsure')):
+        errors['rtw'] = 'Please tell us whether you have the right to work in the UK.'
     if not declaration_name:
-        return jsonify({'error': 'Please type your name in the declaration section.'}), 400
-    if not signature_bytes:
-        return jsonify({'error': 'Please sign the declaration before submitting.'}), 400
+        errors['decl_name'] = 'Please type your name in the declaration section.'
+    if not answers.get('decl_confirm'):
+        errors['decl_confirm'] = 'Please tick the box to confirm the declaration.'
+    if signature_mode == 'drawn' and not signature_bytes:
+        errors['signature'] = 'Please sign the declaration before submitting.'
+    if cv_file is not None:
+        cv_error, _size = validate_job_file(cv_file, 'CV')
+        if cv_error:
+            errors['cv'] = cv_error
+    if errors:
+        return jsonify({'error': next(iter(errors.values())), 'fields': errors}), 400
 
-    positions = _selected_checkbox_labels(answers, 'pos')
-    position_label = sanitize_text(data.get('position') or (positions[0] if positions else ''), 255) or 'General Application'
+    if _is_rate_limited('job_applications', _client_ip(), max_calls=JOB_APPLICATIONS_PER_HOUR, window_seconds=3600):
+        return jsonify({'error': 'We have received several applications from this connection in the last hour. '
+                                 'Please try again later, or email your application to info@done-wellcleaninglimited.org.'}), 429
+
+    now = _uk_now()
+    answers['position_title'] = position_title
+    answers['decl_date'] = now.strftime('%d %B %Y')
+    answers['signature_method'] = signature_mode
+    _apply_position_to_answers(answers, position_title)
+
+    meta_lines = [
+        f'Position applied for: {position_title}',
+        f'Submitted online: {now.strftime("%d %B %Y, %H:%M")} (UK time)',
+    ]
+    if cv_file is not None:
+        meta_lines.append(f'CV attached separately: {cv_file.filename}')
+    if signature_mode == 'typed':
+        meta_lines.append('Signed by typing their name (no drawn signature).')
 
     try:
-        pdf_bytes = job_application_form.render_filled_pdf(answers, signature_png_bytes=signature_bytes)
+        pdf_bytes = job_application_form.render_filled_pdf(answers, signature_png_bytes=signature_bytes, meta_lines=meta_lines)
     except Exception:
         app.logger.exception('Failed to render completed application PDF')
         return jsonify({'error': 'Unable to process your application right now. Please try again.'}), 500
 
-    pdf_filename = secure_filename(f'Application - {full_name} - {position_label}.pdf') or 'application.pdf'
+    pdf_filename = (f'Application - {_ascii_filename_part(full_name) or "Applicant"} - '
+                    f'{_ascii_filename_part(position_title) or "General"}.pdf')
     application_file = FileStorage(
         stream=BytesIO(pdf_bytes),
         filename=pdf_filename,
         content_type='application/pdf',
     )
+    files = [application_file]
+    if cv_file is not None:
+        files.append(_renamed_upload(cv_file, f'CV - {_ascii_filename_part(full_name) or "Applicant"}'))
 
     payload = {
         'request_type': 'job',
         'name': full_name,
         'email': email,
         'phone': phone,
-        'position': position_label,
+        'position': position_title,
         'message': build_full_application_summary(answers),
         'source': 'full_application_form',
+        'context_page': sanitize_text(data.get('context_page'), 255),
     }
 
     try:
         response_payload = process_request_submission(
             payload,
-            uploaded_files=[application_file],
+            uploaded_files=files,
             remote_addr=request.remote_addr,
-            extra_metadata={'is_full_application': True},
+            extra_metadata={'is_full_application': True, 'applicant_copy_filename': pdf_filename},
         )
+        response_payload['message'] = 'Application received.'
         return jsonify(response_payload), 201
     except ValueError as exc:
         return jsonify({'error': str(exc)}), 400
     except Exception:
         app.logger.exception('Failed to submit full job application')
         return jsonify({'error': 'Unable to submit application at this time.'}), 500
+
+
+@app.route('/api/apply-job-upload', methods=['POST'])
+def apply_job_upload():
+    """'Download, fill in and send back' path: the applicant uploads their completed
+    form (a filled-in PDF, a Word file or photos of a hand-written form) plus an optional CV."""
+    form = request.form
+    full_name = sanitize_text(form.get('name'), 150)
+    email = sanitize_email(form.get('email'))
+    phone = sanitize_phone(form.get('phone'))
+    position_title = sanitize_text(form.get('position'), 255)
+    note = sanitize_multiline_text(form.get('message'), 1000)
+    form_files = [f for f in request.files.getlist('application_form') if f and f.filename]
+    cv_file = request.files.get('cv')
+    if cv_file is not None and not cv_file.filename:
+        cv_file = None
+
+    errors = {}
+    if not position_title:
+        errors['position'] = 'Please choose the position you are applying for.'
+    if not full_name:
+        errors['name'] = 'Please enter your full name.'
+    if not email:
+        errors['email'] = 'Please enter a valid email address, e.g. name@example.com.'
+    if not phone:
+        errors['phone'] = 'Please enter a phone number we can call you on (at least 7 digits).'
+    if not form_files:
+        errors['application_form'] = 'Please attach your completed application form.'
+    elif len(form_files) > JOB_FORM_MAX_FILES:
+        errors['application_form'] = f'Please attach no more than {JOB_FORM_MAX_FILES} files for the form.'
+    if not str_to_bool(form.get('consent')):
+        errors['consent'] = 'Please tick the box to confirm the information is true and that you have read our privacy policy.'
+    total = 0
+    if 'application_form' not in errors:
+        for f in form_files:
+            err, size = validate_job_file(f, 'Application form')
+            total += size
+            if err:
+                errors['application_form'] = err
+                break
+    if cv_file is not None:
+        err, size = validate_job_file(cv_file, 'CV')
+        total += size
+        if err:
+            errors['cv'] = err
+    if not errors and total > JOB_UPLOAD_TOTAL_MAX_BYTES:
+        errors['application_form'] = (f'Your files add up to {total / (1024 * 1024):.1f} MB. The total limit is 15 MB - '
+                                      'please send smaller copies.')
+    if errors:
+        return jsonify({'error': next(iter(errors.values())), 'fields': errors}), 400
+
+    if _is_rate_limited('job_applications', _client_ip(), max_calls=JOB_APPLICATIONS_PER_HOUR, window_seconds=3600):
+        return jsonify({'error': 'We have received several applications from this connection in the last hour. '
+                                 'Please try again later, or email your application to info@done-wellcleaninglimited.org.'}), 429
+
+    name_part = _ascii_filename_part(full_name) or 'Applicant'
+    files = []
+    for index, f in enumerate(form_files, start=1):
+        label = 'Completed form' + (f' (part {index})' if len(form_files) > 1 else '')
+        files.append(_renamed_upload(f, f'{label} - {name_part}'))
+    if cv_file is not None:
+        files.append(_renamed_upload(cv_file, f'CV - {name_part}'))
+
+    lines = [f'Position applied for: {position_title}',
+             'Applied by uploading the completed application form (attached).']
+    if cv_file is not None:
+        lines.append('A CV is also attached.')
+    if note:
+        lines += ['', 'Note from the applicant:', note]
+    payload = {
+        'request_type': 'job',
+        'name': full_name,
+        'email': email,
+        'phone': phone,
+        'position': position_title,
+        'subject': f'Job application (completed form): {position_title}',
+        'message': '\n'.join(lines),
+        'source': 'application_form_upload',
+        'context_page': sanitize_text(form.get('context_page'), 255),
+    }
+    try:
+        response_payload = process_request_submission(
+            payload, uploaded_files=files, remote_addr=request.remote_addr,
+            extra_metadata={'is_form_upload': True},
+        )
+        response_payload['message'] = 'Application received.'
+        return jsonify(response_payload), 201
+    except ValueError as exc:
+        return jsonify({'error': str(exc)}), 400
+    except Exception:
+        app.logger.exception('Failed to submit uploaded job application form')
+        return jsonify({'error': 'Unable to submit your application at this time. Please try again, or email it to us.'}), 500
 
 
 @app.route('/api/services', methods=['GET'])
@@ -14386,6 +14679,7 @@ def index():
 @app.route('/jobs/<int:job_id>')
 def job_detail(job_id):
     job = None
+    jobs = []
     try:
         jobs = fetch_job_positions_from_db()
         job = next((j for j in jobs if int(j.get('id', 0)) == job_id), None)
@@ -14401,7 +14695,26 @@ def job_detail(job_id):
     except Exception:
         pass
 
-    return render_template('job_detail.html', job=job, site_settings=site_settings)
+    footer_info = {}
+    try:
+        footer_info = fetch_footer_info() or {}
+    except Exception:
+        app.logger.exception('Error fetching footer info for job detail page')
+
+    nav_services = []
+    try:
+        nav_services = fetch_services_from_db(include_inactive=False)
+    except Exception:
+        pass
+
+    return render_template(
+        'job_detail.html',
+        job=job,
+        job_positions=jobs,
+        site_settings=site_settings,
+        footer_info=footer_info,
+        services=nav_services,
+    )
 
 
 @app.route('/services')
