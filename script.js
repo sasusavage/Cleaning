@@ -1044,7 +1044,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     serviceId: "domestic_" + dc.plan_id,
                     serviceName: "Domestic Cleaning",
                     optionLabel: dc.plan_name,
-                    optionDetails: dc.cleaners + " cleaner" + (dc.cleaners > 1 ? "s" : "") + " \xD7 " + dc.hours + " hrs @ " + formatPrice(parseFloat(dc.price_per_hour)) + "/hr",
+                    optionDetails: dc.cleaners + " cleaner" + (dc.cleaners > 1 ? "s" : "") + " \xD7 " + dc.hours + (Number(dc.hours) === 1 ? " hr" : " hrs") + " @ " + formatPrice(parseFloat(dc.price_per_hour)) + "/hr",
                     price: total,
                     priceDisplay: formatPrice(total),
                     modelType: "domestic",
@@ -2058,7 +2058,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 });
 
                 var grand = total + addonTotal;
-                var details = [hours + " hrs @ " + formatPrice(activeRate) + "/hr"];
+                var details = [hours + (Number(hours) === 1 ? " hr" : " hrs") + " @ " + formatPrice(activeRate) + "/hr"];
                 if (addonLines.length) details.push(addonLines.join(", "));
 
                 var payload = {
@@ -2236,7 +2236,7 @@ document.addEventListener("DOMContentLoaded", function () {
                         left.appendChild(nameEl);
                         var hrsEl = document.createElement('span');
                         hrsEl.style.cssText = 'font-size:0.8rem;color:#6b7280;white-space:nowrap;text-transform:none;letter-spacing:normal;';
-                        hrsEl.textContent = '≈ ' + hrs + ' hrs';
+                        hrsEl.textContent = '≈ ' + hrs + (Number(hrs) === 1 ? ' hr' : ' hrs');
                         row.appendChild(left);
                         row.appendChild(hrsEl);
                         radio.addEventListener('change', function () {
@@ -2376,7 +2376,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     }
                     // The price box below already asks for a choice, so only describe what was picked
                     roomsNote.textContent = roomSummary
-                        ? (sizeMode ? roomSummary : 'Selected: ' + roomSummary) + ': about ' + hours + ' hrs of cleaning'
+                        ? (sizeMode ? roomSummary : 'Selected: ' + roomSummary) + ': about ' + hours + (Number(hours) === 1 ? ' hr' : ' hrs') + ' of cleaning'
                         : '';
                 } else {
                     hours = fixH != null ? fixH : Math.min(Math.max(Number(hoursInput.value) || minH, minH), MAX_HOURS);
@@ -2397,7 +2397,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     summary.innerHTML = '<div style="color:#6b7280;font-size:0.9rem;text-align:center;padding:0.5rem 0;">' + (isPropertySizeList(rc) ? 'Choose your property size to see your price.' : 'Select rooms above to see your price.') + '</div>';
                 } else if (hasRoomsMode) {
                     summary.innerHTML = rate !== null ? [
-                        '<div class="row"><span>Hours:</span><span>' + hours + ' hrs</span></div>',
+                        '<div class="row"><span>Hours:</span><span>' + hours + (Number(hours) === 1 ? ' hr' : ' hrs') + '</span></div>',
                         '<div class="row"><span>Price per hour:</span><span>' + formatPrice(rate) + '</span></div>',
                         equipment > 0 ? '<div class="row"><span>Equipment fee:</span><span>' + formatPrice(equipment) + '</span></div>' : '',
                         detergent > 0 ? '<div class="row"><span>Materials:</span><span>' + formatPrice(detergent) + '</span></div>' : '',
@@ -2429,8 +2429,8 @@ document.addEventListener("DOMContentLoaded", function () {
                     optionLabel: tier ? (tier.tier_name || 'Deep clean') : 'Deep clean',
                     // Same wording as the label the server stores (resolve_service_selections)
                     optionDetails: hasRoomsMode
-                        ? roomSummary + ' · approx. ' + hours + ' hrs'
-                        : staff + ' cleaner' + (staff !== 1 ? 's' : '') + ' × ' + hours + ' hrs',
+                        ? roomSummary + ' · approx. ' + hours + (Number(hours) === 1 ? ' hr' : ' hrs')
+                        : staff + ' cleaner' + (staff !== 1 ? 's' : '') + ' × ' + hours + (Number(hours) === 1 ? ' hr' : ' hrs'),
                     price: total,
                     priceDisplay: total !== null ? formatPrice(total) : (hasRoomsMode ? 'Select rooms' : 'Custom quote'),
                     modelType: 'deep',
@@ -2615,7 +2615,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 var fixedStaff = tier.fixed_staff != null ? Number(tier.fixed_staff) : null;
                 var fixedHours = tier.fixed_hours != null ? Number(tier.fixed_hours) : null;
                 sub.textContent = (fixedStaff != null ? fixedStaff + " cleaner" + (fixedStaff !== 1 ? "s" : "") : "Min " + minStaff + " cleaner" + (minStaff !== 1 ? "s" : ""))
-                    + " · " + (fixedHours != null ? fixedHours + " hrs" : "min " + minHours + " hr" + (minHours !== 1 ? "s" : ""));
+                    + " · " + (fixedHours != null ? fixedHours + (Number(fixedHours) === 1 ? " hr" : " hrs") : "min " + minHours + " hr" + (minHours !== 1 ? "s" : ""));
                 details.appendChild(sub);
 
                 meta.appendChild(radio);
@@ -2771,7 +2771,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 onChange({
                     optionId: tier ? tier.id : null,
                     optionLabel: tier ? (tier.tier_name || 'Package') : 'Package',
-                    optionDetails: staff + ' cleaner' + (staff !== 1 ? 's' : '') + ' × ' + hours + ' hrs',
+                    optionDetails: staff + ' cleaner' + (staff !== 1 ? 's' : '') + ' × ' + hours + (Number(hours) === 1 ? ' hr' : ' hrs'),
                     price: total,
                     priceDisplay: typeof total === 'number' ? formatPrice(total) : 'Custom quote',
                     modelType: 'airbnb',
@@ -4304,17 +4304,14 @@ document.addEventListener("DOMContentLoaded", function () {
 
         serviceFlowForm.addEventListener("submit", async function (event) {
             event.preventDefault();
-            console.log("Form submit handler fired, activeStep:", activeStep, "submissionPending:", submissionPending);
             
             // Check submission lock FIRST - prevent ANY duplicate submissions
             if (submissionPending) {
-                console.log("Submission already in progress, ignoring duplicate");
                 return;
             }
             
             // If not on step 3, exit
             if (activeStep !== 3) {
-                console.log("Not on step 3, exiting");
                 return;
             }
             
@@ -4324,7 +4321,6 @@ document.addEventListener("DOMContentLoaded", function () {
                 flowSubmitButton.disabled = true;
                 flowSubmitButton.textContent = "Submitting...";
             }
-            console.log("Lock set, button disabled, proceeding with submit");
 
             try {
                 // Sync latest field values into state before validation
@@ -4450,10 +4446,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     return selection.serviceName + " – " + selection.optionLabel;
                 }).join(", ") || "Custom package";
 
-                console.log("Building payload for submission...");
-                console.log("Current flowState.payment_option:", flowState.payment_option);
                 var normalizedPaymentOption = normalizePaymentOptionValue(flowState.payment_option);
-                console.log("Normalized payment_option for payload:", normalizedPaymentOption);
                 
                 var payload = {
                     source: "service-flow",
@@ -4500,7 +4493,18 @@ document.addEventListener("DOMContentLoaded", function () {
                     // Context cleared only on success below, not here, so re-submission retains it
                 }
 
-                console.log("Starting checkout/direct processing...", payload);
+                // Same submission twice (double click, retry after a network error) -> same key, so the
+                // server hands back the existing card checkout instead of opening a second one.
+                try {
+                    if (window.crypto && window.crypto.subtle && window.TextEncoder) {
+                        var keySource = JSON.stringify(payload);
+                        var digest = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(keySource));
+                        payload.idempotency_key = Array.from(new Uint8Array(digest)).map(function (b) {
+                            return b.toString(16).padStart(2, "0");
+                        }).join("").slice(0, 64);
+                    }
+                } catch (keyError) { /* optional: the server works without it */ }
+
                 var response = await fetch(apiBase + "/api/payments/start-checkout", {
                     method: "POST",
                     headers: {
@@ -4510,8 +4514,6 @@ document.addEventListener("DOMContentLoaded", function () {
                 });
                 var data = await response.json().catch(function () { return {}; });
                 
-                console.log("Response from /start-checkout:", response.status, data);
-                console.log("Response mode:", data.mode, "checkout_url:", data.checkout_url);
 
                 if (response.ok) {
                     if (data.mode === "checkout" && data.checkout_url) {
