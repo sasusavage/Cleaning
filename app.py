@@ -5890,7 +5890,7 @@ def resolve_service_selections(raw_selections):
                     rooms_text = next(iter(rooms_selected), '')
                 else:
                     rooms_text = ', '.join(f"{qty}× {name}" for name, qty in rooms_selected.items())
-                detail_parts = [tier_name, rooms_text, f"approx. {hours:g} hrs"]
+                detail_parts = [tier_name, rooms_text, f"approx. {hours:g} hr{'s' if hours != 1 else ''}"]
             else:
                 try:
                     hours = float(payload.get('hours') or 0)
@@ -5909,7 +5909,7 @@ def resolve_service_selections(raw_selections):
                 if staff > 20 or hours > 24:
                     raise ValueError('For more than 20 cleaners or 24 hours, please call us for a quote.')
                 price_value = money_round((hourly_rate * staff * hours) + equipment_fee + detergent_fee)
-                detail_parts = [tier_name, f"{staff} cleaner{'s' if staff != 1 else ''} × {hours:g} hrs"]
+                detail_parts = [tier_name, f"{staff} cleaner{'s' if staff != 1 else ''} × {hours:g} hr{'s' if hours != 1 else ''}"]
             detailed_label = ' · '.join(part for part in detail_parts if part)
             resolved_item.update({
                 'service_option_id': None,
