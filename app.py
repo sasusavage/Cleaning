@@ -207,6 +207,16 @@ _GZIP_MIN_BYTES = 1024
 
 
 @app.after_request
+def _cache_versioned_admin_assets(response):
+    # /static/admin/*?v=<mtime> URLs change whenever a file changes, so browsers may keep them;
+    # without this every dashboard load revalidated all four files.
+    if (response.status_code == 200 and request.path.startswith('/static/admin/')
+            and request.args.get('v')):
+        response.headers['Cache-Control'] = 'private, max-age=31536000, immutable'
+    return response
+
+
+@app.after_request
 def _gzip_response(response):
     try:
         if (response.status_code < 200 or response.status_code >= 300
