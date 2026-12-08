@@ -16254,25 +16254,46 @@ def admin_api_analytics_detailed():
             'requests': row['request_count'],
             'revenue': day_revenue.get(row['day_num'], 0)
         })
+    # Revenue per service uses the same definition as the headline figures (completed jobs, the
+    # booking's final total_price, by job date). A booking's total is shared across its services in
+    # proportion to their item prices, so admin-set prices, travel fees and discounts are included
+    # and the per-service figures add up to the period revenue (it used to sum raw item prices).
     cursor.execute(
-        """
-            SELECT 
-                s.name as service_name,
-                COUNT(DISTINCT sr.id) as total_requests,
-                COUNT(DISTINCT CASE WHEN sr.status = 'completed' THEN sr.id END) as completed,
-                SUM(CASE WHEN sr.status = 'completed' THEN COALESCE(sri.price, 0) ELSE 0 END) as revenue,
-                AVG(CASE WHEN sr.status = 'completed' THEN COALESCE(sri.price, 0) ELSE NULL END) as avg_value
-            FROM service_requests sr
-            JOIN service_request_items sri ON sr.id = sri.service_request_id
-            JOIN services s ON sri.service_id = s.id
-            WHERE sr.created_at >= NOW() - (%s * INTERVAL '1 day')
-            GROUP BY s.id, s.name
-            ORDER BY revenue DESC
+        f"""
+            WITH lines AS (
+                SELECT s.id AS service_id, s.name AS service_name, sr.id AS sr_id, r.status AS request_status,
+                       sr.created_at, {_REVENUE_DATE} AS job_date, sr.total_price,
+                       COALESCE(sri.price, 0) AS item_price,
+                       SUM(COALESCE(sri.price, 0)) OVER (PARTITION BY sr.id) AS booking_items,
+                       COUNT(*) OVER (PARTITION BY sr.id) AS item_count
+                FROM service_requests sr
+                JOIN requests r ON r.id = sr.legacy_request_id
+                JOIN service_request_items sri ON sri.service_request_id = sr.id
+                JOIN services s ON s.id = sri.service_id
+            ), shares AS (
+                SELECT *,
+                       CASE WHEN booking_items > 0 THEN total_price * item_price / booking_items
+                            ELSE total_price / item_count END AS revenue_share,
+                       (request_status = 'completed' AND total_price IS NOT NULL
+                        AND job_date BETWEEN CURRENT_DATE - (%s - 1) AND CURRENT_DATE) AS counts_as_revenue
+                FROM lines
+            )
+            SELECT service_name,
+                   COUNT(DISTINCT sr_id) FILTER (WHERE created_at >= NOW() - (%s * INTERVAL '1 day')) AS total_requests,
+                   COUNT(DISTINCT sr_id) FILTER (WHERE counts_as_revenue) AS completed,
+                   COALESCE(SUM(revenue_share) FILTER (WHERE counts_as_revenue), 0) AS revenue
+            FROM shares
+            GROUP BY service_id, service_name
+            HAVING COUNT(DISTINCT sr_id) FILTER (WHERE created_at >= NOW() - (%s * INTERVAL '1 day')) > 0
+                OR COUNT(DISTINCT sr_id) FILTER (WHERE counts_as_revenue) > 0
+            ORDER BY revenue DESC, total_requests DESC
             LIMIT 10
             """,
-        (days,)
+        (max(1, int(days)), days, days)
     )
     service_perf = cursor.fetchall()
+    for row in service_perf:
+        row['avg_value'] = (row['revenue'] / row['completed']) if row['completed'] else 0
     
     service_performance = []
     for row in service_perf:
