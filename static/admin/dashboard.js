@@ -850,37 +850,65 @@ async function loadPaymentSettings(showToastOnSuccess = false) {
 
 let allTransactionRows = [];
 
+const TX_STATUS = {
+    processed: ['Paid', 'pill--green', 'paid'],
+    paid: ['Paid · booking not finalised', 'pill--yellow', 'failed'],
+    processing_failed: ['Paid · booking failed', 'pill--red', 'failed'],
+    checkout_created: ['Checkout started', 'pill--muted', 'unfinished'],
+    initiated: ['Checkout started', 'pill--muted', 'unfinished'],
+    pending: ['Checkout started', 'pill--muted', 'unfinished'],
+    stale_pending: ['Abandoned checkout', 'pill--muted', 'unfinished'],
+    refunded: ['Refunded', 'pill--muted', 'refunded'],
+    failed: ['Payment failed', 'pill--red', 'failed'],
+    checkout_failed: ['Checkout error', 'pill--red', 'failed']
+};
+const gbp = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' });
+
+function txGroup(tx) {
+    return (TX_STATUS[tx.status] || [tx.status, 'pill--muted', 'other'])[2];
+}
+
 function updatePaymentStats(list) {
-    let total = 0, month = 0, pending = 0;
+    let total = 0, month = 0, pending = 0, count = 0;
     const now = new Date();
     list.forEach(tx => {
         const amt = typeof tx.amount_total === 'number' ? tx.amount_total : 0;
-        const isPaid = ['paid', 'processed'].includes(tx.status);
-        const isThisMonth = tx.created_at && new Date(tx.created_at).getMonth() === now.getMonth() && new Date(tx.created_at).getFullYear() === now.getFullYear();
-        if (isPaid) { total += amt; if (isThisMonth) month += amt; }
-        if (['checkout_created', 'stale_pending', 'pending'].includes(tx.status)) pending += amt;
+        const isPaid = ['processed', 'paid', 'processing_failed'].includes(tx.status);
+        const created = tx.created_at ? new Date(tx.created_at) : null;
+        const isThisMonth = created && created.getMonth() === now.getMonth() && created.getFullYear() === now.getFullYear();
+        if (isPaid) { total += amt; count += 1; if (isThisMonth) month += amt; }
+        if (txGroup(tx) === 'unfinished' && tx.status !== 'stale_pending') pending += amt;
     });
-    const fmt = v => v > 0 ? `£${v.toFixed(2)}` : '£0.00';
     const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
-    setEl('pay-stat-total', fmt(total));
-    setEl('pay-stat-month', fmt(month));
-    setEl('pay-stat-pending', fmt(pending));
-    setEl('pay-stat-count', list.length);
+    setEl('pay-stat-total', gbp.format(total));
+    setEl('pay-stat-month', gbp.format(month));
+    setEl('pay-stat-pending', gbp.format(pending));
+    setEl('pay-stat-count', count);
 }
 
 function filterTransactions() {
-    const search = (document.getElementById('tx-search')?.value || '').toLowerCase();
+    const search = (document.getElementById('tx-search')?.value || '').toLowerCase().trim();
     const statusF = (document.getElementById('tx-status-filter')?.value || '').toLowerCase();
     const tbody = paymentTransactionsTable?.querySelector('tbody');
     if (!tbody) return;
-    tbody.querySelectorAll('tr').forEach(row => {
-        const text = row.textContent.toLowerCase();
-        const statusCell = row.querySelector('td:nth-child(2)');
-        const statusText = (statusCell?.textContent || '').toLowerCase();
-        const matchSearch = !search || text.includes(search);
-        const matchStatus = !statusF || statusText.includes(statusF);
+    let shown = 0;
+    tbody.querySelectorAll('tr[data-tx-group]').forEach(row => {
+        const matchSearch = !search || row.textContent.toLowerCase().includes(search) || (row.dataset.search || '').includes(search);
+        const matchStatus = !statusF || row.dataset.txGroup === statusF;
         row.style.display = matchSearch && matchStatus ? '' : 'none';
+        if (matchSearch && matchStatus) shown += 1;
     });
+    const empty = tbody.querySelector('tr[data-tx-empty]');
+    if (empty) empty.remove();
+    if (!shown && allTransactionRows.length) {
+        tbody.insertAdjacentHTML('beforeend', '<tr data-tx-empty><td colspan="6" class="empty-state">No payments match these filters.</td></tr>');
+    }
+}
+
+function openBookingFromPayments(requestId) {
+    if (!requestId) return;
+    showSection('requests');
+    if (typeof window.showRequestDetail === 'function') window.showRequestDetail(requestId);
 }
 
 function renderPaymentTransactions(rows = []) {
@@ -892,41 +920,37 @@ function renderPaymentTransactions(rows = []) {
     allTransactionRows = list;
     updatePaymentStats(list);
     if (!list.length) {
-        tbody.innerHTML = '<tr><td colspan="10" style="text-align:center; color:#6b7280;">No transactions yet.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" class="empty-state">No online payments yet. Card payments from the booking checkout appear here.</td></tr>';
         return;
     }
 
     tbody.innerHTML = list.map(tx => {
-        const amount = (typeof tx.amount_total === 'number') ? `£${tx.amount_total.toFixed(2)} ${String(tx.currency || 'gbp').toUpperCase()}` : '—';
-        const customer = tx.customer_name ? `${escapeHtml(tx.customer_name)}${tx.customer_email ? '<br><small style="color:#6b7280;">'+escapeHtml(tx.customer_email)+'</small>' : ''}` : escapeHtml(tx.customer_email || '—');
-        const reqPair = `${tx.request_id || '—'} / ${tx.service_request_id || '—'}`;
+        const [label, pill, group] = TX_STATUS[tx.status] || [String(tx.status || '—').replace(/_/g, ' '), 'pill--muted', 'other'];
+        const amount = typeof tx.amount_total === 'number' ? gbp.format(tx.amount_total) : '—';
+        const customer = `<div style="font-weight:600;color:var(--a-ink);">${escapeHtml(tx.customer_name || '—')}</div>${tx.customer_email ? `<div class="bk-sub">${escapeHtml(tx.customer_email)}</div>` : ''}`;
+        const booking = tx.request_id
+            ? `<button type="button" class="bk-link" style="margin-left:0" onclick="openBookingFromPayments(${Number(tx.request_id)})">${escapeHtml(tx.request_ref || '#' + tx.request_id)}</button><div class="bk-sub">${escapeHtml(tx.request_service || tx.service_summary || '')}</div>`
+            : `<span class="bk-sub">${escapeHtml(tx.service_summary || 'No booking linked')}</span>`;
         const created = tx.created_at ? formatDateTime(tx.created_at) : '—';
-        const updated = tx.updated_at ? formatDateTime(tx.updated_at) : '—';
-        const statusBadge = {
-            processed: 'pill--green', paid: 'pill--green', refunded: 'pill--muted',
-            checkout_created: 'pill--yellow', stale_pending: 'pill--yellow',
-            initiated: 'pill--muted', processing_failed: 'pill--red'
-        }[tx.status] || 'pill--muted';
         const canRetry = ['paid', 'processing_failed', 'checkout_created', 'stale_pending'].includes(tx.status);
-        const canRefund = tx.status === 'processed' && !tx.refund_status;
-        const retryBtn = canRetry ? `<button class="btn btn-xs" style="font-size:0.75rem;padding:2px 8px;margin-bottom:2px;" onclick="retryPaymentTransaction(${tx.id})">${tx.status === 'checkout_created' || tx.status === 'stale_pending' ? 'Check & Finalize' : 'Retry'}</button>` : '';
-        const refundBtn = canRefund ? `<button class="btn btn-xs" style="font-size:0.75rem;padding:2px 8px;background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;" onclick="refundPaymentTransaction(${tx.id})">Refund</button>` : '';
-        const refundNote = tx.refund_status ? `<small style="display:block;color:#6b7280;margin-top:2px;">Refund: ${escapeHtml(tx.refund_status)}</small>` : '';
+        const canRefund = ['processed', 'paid'].includes(tx.status) && !tx.refund_status;
+        const retryBtn = canRetry ? `<button class="btn btn-xs" type="button" onclick="retryPaymentTransaction(${tx.id})" title="Ask Stripe whether this checkout was paid and create the booking if so">${tx.status === 'checkout_created' || tx.status === 'stale_pending' ? 'Check with Stripe' : 'Retry booking'}</button>` : '';
+        const refundBtn = canRefund ? `<button class="btn btn-xs btn-danger" type="button" onclick="refundPaymentTransaction(${tx.id})">Refund</button>` : '';
+        const refundNote = tx.refund_status ? `<div class="bk-sub">Refund ${escapeHtml(tx.refund_status)}${tx.refunded_at ? ' · ' + escapeHtml(formatDateTime(tx.refunded_at)) : ''}</div>` : '';
+        const errorNote = tx.error_message && group !== 'unfinished' ? `<div class="bk-sub" title="${escapeHtml(tx.error_message)}">${escapeHtml(String(tx.error_message).slice(0, 80))}</div>` : '';
+        const search = [tx.checkout_session_id, tx.payment_intent_id, tx.request_ref].filter(Boolean).join(' ').toLowerCase();
         return `
-            <tr>
-                <td>${tx.id ?? '—'}</td>
-                <td><span class="pill ${statusBadge}">${escapeHtml(tx.status || '—')}</span>${refundNote}</td>
-                <td><strong>${escapeHtml(amount)}</strong></td>
+            <tr data-tx-group="${group}" data-search="${escapeHtml(search)}">
+                <td style="white-space:nowrap;">${escapeHtml(created)}<div class="bk-sub">#${tx.id}</div></td>
                 <td>${customer}</td>
-                <td style="max-width:160px;">${escapeHtml(tx.service_summary || '—')}</td>
-                <td style="font-size:0.75rem; color:#9ca3af; max-width:120px; overflow:hidden; text-overflow:ellipsis;">${escapeHtml((tx.checkout_session_id || '—').slice(0, 30))}…</td>
-                <td>${escapeHtml(reqPair)}</td>
-                <td style="white-space:nowrap; font-size:0.82rem;">${escapeHtml(created)}</td>
-                <td style="white-space:nowrap; font-size:0.82rem; color:#6b7280;">${escapeHtml(updated)}</td>
-                <td style="white-space:nowrap;">${retryBtn}${refundBtn}</td>
+                <td>${booking}</td>
+                <td><span class="pill ${pill}">${escapeHtml(label)}</span>${refundNote}${errorNote}</td>
+                <td class="bk-num" style="font-weight:600;color:var(--a-ink);">${escapeHtml(amount)}</td>
+                <td class="bk-num"><div style="display:inline-flex;gap:6px;">${retryBtn}${refundBtn}</div></td>
             </tr>
         `;
     }).join('');
+    filterTransactions();
 }
 
 async function retryPaymentTransaction(txId) {
@@ -971,7 +995,11 @@ async function retryPaymentTransaction(txId) {
 }
 
 async function refundPaymentTransaction(txId) {
-    const confirm1 = confirm('Issue a FULL refund for this transaction? This will refund the customer via Stripe immediately.\n\nClick OK to proceed, Cancel to abort.');
+    const confirm1 = await confirmDialog({
+        title: 'Refund this payment?',
+        message: 'The full amount is refunded to the customer\'s card through Stripe straight away.',
+        confirmText: 'Refund', cancelText: 'Keep payment', danger: true
+    });
     if (!confirm1) return;
     try {
         const res = await fetch(`/admin/api/payment-transactions/${txId}/refund`, {

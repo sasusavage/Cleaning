@@ -89,7 +89,7 @@
 
 #requests .bk-name { font-weight: 600; color: var(--a-ink); }
 #requests .bk-service { color: var(--a-ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 280px; }
-#requests .bk-sub, #request-detail-modal .bk-sub { font-size: 12.5px; color: var(--a-muted); margin-top: 2px; }
+.bk-sub { font-size: 12.5px; color: var(--a-muted); margin-top: 2px; }
 #requests .bk-muted, #request-detail-modal .bk-muted { color: var(--a-faint); }
 #requests .bk-date { font-weight: 600; color: var(--a-ink); }
 #requests .bk-date.is-today { color: var(--a-accent); }
@@ -251,3 +251,9 @@ body.bk-drawer-open { overflow: hidden; }
     .bk-fields { grid-template-columns: 1fr; gap: 2px; }
     .bk-field dd { margin-bottom: 8px; }
 }
+
+/* Payments table (Payments section) */
+#payments .bk-paytable { width: 100%; }
+#payments .bk-paytable td { vertical-align: top; }
+#payments .bk-paytable .pill { white-space: nowrap; }
+#payments .bk-paytable .bk-link { font-size: 14px; font-weight: 500; }

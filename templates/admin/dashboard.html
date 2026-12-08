@@ -508,7 +508,7 @@
             <div class="header" style="gap: 1rem; flex-wrap: wrap; align-items: flex-start;">
                 <div>
                     <h1 class="title" style="margin-bottom: 0.25rem;">Payments</h1>
-                    <p style="margin: 0; color: #6b7280; max-width: 760px;">Monitor transactions and configure Stripe checkout behaviour.</p>
+                    <p style="margin: 0; color: #6b7280; max-width: 760px;">Card payments taken through Stripe checkout. Cash and bank transfers are recorded on each booking (see the Unpaid view under Requests).</p>
                 </div>
                 <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
                     <button class="btn btn-primary" type="button" onclick="loadPaymentSettings(true); loadPaymentTransactions(true);">Refresh</button>
@@ -518,19 +518,19 @@
             <!-- Revenue summary strip -->
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px,1fr)); gap: 0.85rem; margin-bottom: 1.25rem;">
                 <div style="background:#fff; border-radius:0.75rem; border:1px solid var(--border); padding:1rem 1.25rem;">
-                    <div style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.08em; color:#6b7280;">Total Collected</div>
+                    <div style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.08em; color:#6b7280;">Collected online</div>
                     <div style="font-size:1.6rem; font-weight:700; color:#16a34a;" id="pay-stat-total">—</div>
                 </div>
                 <div style="background:#fff; border-radius:0.75rem; border:1px solid var(--border); padding:1rem 1.25rem;">
-                    <div style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.08em; color:#6b7280;">This Month</div>
+                    <div style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.08em; color:#6b7280;">Collected this month</div>
                     <div style="font-size:1.6rem; font-weight:700; color:var(--primary);" id="pay-stat-month">—</div>
                 </div>
                 <div style="background:#fff; border-radius:0.75rem; border:1px solid var(--border); padding:1rem 1.25rem;">
-                    <div style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.08em; color:#6b7280;">Pending / Unpaid</div>
+                    <div style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.08em; color:#6b7280;">Unfinished checkouts</div>
                     <div style="font-size:1.6rem; font-weight:700; color:#d97706;" id="pay-stat-pending">—</div>
                 </div>
                 <div style="background:#fff; border-radius:0.75rem; border:1px solid var(--border); padding:1rem 1.25rem;">
-                    <div style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.08em; color:#6b7280;">Transactions</div>
+                    <div style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.08em; color:#6b7280;">Online payments</div>
                     <div style="font-size:1.6rem; font-weight:700; color:var(--text);" id="pay-stat-count">—</div>
                 </div>
             </div>
@@ -594,30 +594,26 @@
                     <h3 style="margin:0;">Transactions</h3>
                     <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
                         <input type="search" id="tx-search" placeholder="Search customer / session…" style="padding:0.4rem 0.65rem; border:1px solid var(--border); border-radius:0.4rem; font-size:0.85rem; min-width:180px;" oninput="filterTransactions()">
-                        <select id="tx-status-filter" style="padding:0.4rem 0.6rem; border:1px solid var(--border); border-radius:0.4rem; font-size:0.85rem;" onchange="filterTransactions()">
-                            <option value="">All Statuses</option>
+                        <select id="tx-status-filter" style="padding:0.4rem 0.6rem; border:1px solid var(--border); border-radius:0.4rem; font-size:0.85rem;" onchange="filterTransactions()" aria-label="Payment status">
+                            <option value="">All statuses</option>
                             <option value="paid">Paid</option>
-                            <option value="pending">Pending</option>
-                            <option value="in_person">Cash/In-Person</option>
+                            <option value="unfinished">Unfinished checkout</option>
                             <option value="refunded">Refunded</option>
+                            <option value="failed">Needs attention</option>
                         </select>
                         <button class="btn btn-ghost" type="button" onclick="loadPaymentTransactions(true)">Reload</button>
                     </div>
                 </div>
                 <div style="overflow:auto;">
-                    <table id="payment-transactions-table" class="table-compact" style="width:100%; min-width: 800px;">
+                    <table id="payment-transactions-table" class="table-compact bk-paytable">
                         <thead>
                             <tr>
-                                <th>ID</th>
-                                <th>Status</th>
-                                <th>Amount</th>
+                                <th>Date</th>
                                 <th>Customer</th>
-                                <th>Service</th>
-                                <th>Checkout Session</th>
-                                <th>Request IDs</th>
-                                <th>Created</th>
-                                <th>Updated</th>
-                                <th>Actions</th>
+                                <th>Booking</th>
+                                <th>Status</th>
+                                <th class="bk-num">Amount</th>
+                                <th class="bk-num"><span class="visually-hidden">Actions</span></th>
                             </tr>
                         </thead>
                         <tbody></tbody>

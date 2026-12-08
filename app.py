@@ -4367,11 +4367,13 @@ def fetch_payment_transactions(limit=200):
     cursor = conn.cursor(dictionary=True)
     cursor.execute(
         """
-        SELECT id, provider, checkout_session_id, payment_intent_id, status, currency, amount_total,
-               customer_name, customer_email, service_summary, request_id, service_request_id, error_message,
-               created_at, updated_at
-        FROM payment_transactions
-        ORDER BY id DESC
+        SELECT tx.id, tx.provider, tx.checkout_session_id, tx.payment_intent_id, tx.status, tx.currency, tx.amount_total,
+               tx.customer_name, tx.customer_email, tx.service_summary, tx.request_id, tx.service_request_id, tx.error_message,
+               tx.refund_status, tx.refunded_at, tx.created_at, tx.updated_at,
+               r.ref_id AS request_ref, r.service_name AS request_service, r.status AS request_status
+        FROM payment_transactions tx
+        LEFT JOIN requests r ON r.id = tx.request_id
+        ORDER BY tx.id DESC
         LIMIT %s
         """,
         (max(1, min(int(limit or 200), 1000)),)
@@ -4382,7 +4384,7 @@ def fetch_payment_transactions(limit=200):
     for row in rows:
         amount = normalize_price_value(row.get('amount_total'))
         row['amount_total'] = amount if amount is not None else None
-        for key in ('created_at', 'updated_at'):
+        for key in ('created_at', 'updated_at', 'refunded_at'):
             dt_val = row.get(key)
             if isinstance(dt_val, datetime):
                 row[key] = dt_val.isoformat()
@@ -12351,6 +12353,30 @@ def admin_refund_payment_transaction(tx_id):
             refunded_at=datetime.now(timezone.utc),
             status='refunded'
         )
+
+        # Keep the booking in step: a fully refunded booking is no longer paid.
+        refunded_amount = (amount_pence / 100.0) if amount_pence else normalize_price_value(tx.get('amount_total'))
+        try:
+            if not amount_pence and (tx.get('service_request_id') or tx.get('request_id')):
+                conn = get_db_connection()
+                cursor = conn.cursor()
+                try:
+                    cursor.execute(
+                        "UPDATE service_requests SET is_paid = %s, updated_at = CURRENT_TIMESTAMP "
+                        "WHERE id = %s OR (%s IS NOT NULL AND legacy_request_id = %s)",
+                        (False, tx.get('service_request_id') or 0, tx.get('request_id'), tx.get('request_id'))
+                    )
+                    conn.commit()
+                finally:
+                    cursor.close()
+                    conn.close()
+            if tx.get('request_id'):
+                log_request_activity(
+                    tx.get('request_id'), 'payment',
+                    f"{'Refunded' if not amount_pence else 'Partly refunded'} {_format_money(refunded_amount)} through Stripe ({refund_status or 'requested'})."
+                )
+        except Exception:
+            app.logger.exception('Refund %s issued but the booking could not be updated', refund_id)
 
         return jsonify({'message': f'Refund issued. Status: {refund_status}', 'refund_id': refund_id, 'refund_status': refund_status})
     except stripe.error.StripeError as exc:
