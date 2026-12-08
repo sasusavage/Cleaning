@@ -10,13 +10,17 @@ Run directly to (re)generate the blank downloadable PDF:
     python3 job_application_form.py
 """
 import io
+import os
 import re
+import unicodedata
 
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.lib.colors import HexColor
 from reportlab.pdfgen import canvas
+from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.pdfmetrics import stringWidth
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.utils import ImageReader
 
 PAGE_W, PAGE_H = A4
@@ -40,6 +44,79 @@ FONT_B = 'Helvetica-Bold'
 FONT_I = 'Helvetica-Oblique'
 FONT_BI = 'Helvetica-BoldOblique'
 
+# Company details printed on the form (header + "how to return this form").
+COMPANY = {
+    'name': 'Done-Well Cleaning Limited',
+    'registered_office': '3rd Floor, 86-90 Paul Street, London EC2A 4NE',
+    'operational_office': '319 Ripon Road, Stevenage, Hertfordshire SG1 4LT',
+    'phone': '07795 595867',
+    'email': 'info@done-wellcleaninglimited.org',
+    'website': 'done-wellcleaninglimited.org',
+}
+
+# Helvetica (a standard PDF font) can only draw Windows-1252 characters: names such as
+# "Łukasz" or "Ștefan" would print as black boxes. Answer text that needs more is drawn
+# with DejaVu Sans, which ships with the app (static/fonts, free licence).
+UNICODE_FONT = 'DejaVuSans'
+_UNICODE_FONT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static', 'fonts', 'DejaVuSans.ttf')
+_unicode_font_ready = None
+_TRANSLITERATE = str.maketrans({
+    'Ł': 'L', 'ł': 'l', 'Đ': 'D', 'đ': 'd', 'Ħ': 'H', 'ħ': 'h', 'ı': 'i', 'Ŀ': 'L', 'ŀ': 'l',
+    'ẞ': 'SS', '‐': '-', '‑': '-', '−': '-',
+})
+
+
+def _unicode_font_available():
+    global _unicode_font_ready
+    if _unicode_font_ready is None:
+        try:
+            pdfmetrics.registerFont(TTFont(UNICODE_FONT, _UNICODE_FONT_PATH))
+            _unicode_font_ready = True
+        except Exception:
+            _unicode_font_ready = False
+    return _unicode_font_ready
+
+
+def _fits_standard_font(text):
+    try:
+        text.encode('cp1252')
+        return True
+    except UnicodeEncodeError:
+        return False
+
+
+def _transliterate(text):
+    """Last-resort fallback when the Unicode font can't be loaded: strip accents
+    rather than print black boxes."""
+    out = []
+    for ch in text.translate(_TRANSLITERATE):
+        if _fits_standard_font(ch):
+            out.append(ch)
+            continue
+        base = unicodedata.normalize('NFKD', ch).encode('ascii', 'ignore').decode('ascii')
+        out.append(base or '?')
+    return ''.join(out)
+
+
+def font_for(text, font):
+    """(font, text) to draw `text` with: the requested standard font when it can
+    show every character, otherwise the bundled Unicode font."""
+    text = text or ''
+    if _fits_standard_font(text):
+        return font, text
+    if _unicode_font_available():
+        return UNICODE_FONT, text
+    return font, _transliterate(text)
+
+
+def clean_answer(value):
+    """Normalises a submitted answer: str, unified newlines, no control characters."""
+    if value is None:
+        return ''
+    text = str(value).replace('\r\n', '\n').replace('\r', '\n').replace('\t', ' ')
+    text = ''.join(ch for ch in text if ch == '\n' or unicodedata.category(ch)[0] != 'C')
+    return text.strip()
+
 
 def slugify(text):
     s = re.sub(r'[^a-z0-9]+', '_', text.strip().lower()).strip('_')
@@ -50,13 +127,19 @@ class FormBuilder:
     """mode='interactive' draws empty AcroForm widgets (the blank downloadable form).
     mode='filled' draws the submitted answers as static text/checkmarks/signature image."""
 
-    def __init__(self, out, title, subtitle, mode='interactive', answers=None, signature_bytes=None):
+    def __init__(self, out, title, subtitle, mode='interactive', answers=None, signature_bytes=None, meta_lines=None):
         assert mode in ('interactive', 'filled')
         self.c = canvas.Canvas(out, pagesize=A4)
+        self.c.setTitle(f'{COMPANY["name"]} — Employee / Worker Application Form' if mode == 'interactive'
+                        else f'{COMPANY["name"]} — Completed Job Application')
+        self.c.setAuthor(COMPANY['name'])
+        self.c.setSubject('Employee / Worker Application Form')
+        self.c.setCreator(COMPANY['website'])
         self.form = self.c.acroForm
         self.mode = mode
-        self.answers = answers or {}
+        self.answers = {k: (clean_answer(v) if isinstance(v, str) else v) for k, v in (answers or {}).items()}
         self.signature_bytes = signature_bytes
+        self.meta_lines = [m for m in (meta_lines or []) if m]
         self.y = PAGE_H - MARGIN_TOP
         self.page_no = 1
         self.title = title
@@ -70,8 +153,8 @@ class FormBuilder:
     def _draw_footer(self):
         self.c.setFont(FONT, 7.5)
         self.c.setFillColor(GREY)
-        footer_label = 'Completed Application (copy for your records)' if self.mode == 'filled' else 'Employee / Worker Application Form (Private and Confidential)'
-        self.c.drawString(MARGIN_L, 10 * mm, f'Done-Well Cleaning Limited — {footer_label}')
+        footer_label = 'Completed Application' if self.mode == 'filled' else 'Employee / Worker Application Form (Private and Confidential)'
+        self.c.drawString(MARGIN_L, 10 * mm, f'{COMPANY["name"]} — {footer_label}')
         self.c.drawRightString(PAGE_W - MARGIN_R, 10 * mm, f'Page {self.page_no}')
         self.c.setFillColor(BLACK)
 
@@ -80,13 +163,29 @@ class FormBuilder:
             self.c.setFillColor(NAVY)
             self.c.setFont(FONT_B, 17)
             self.c.drawString(MARGIN_L, self.y, self.title)
-            self.y -= 9 * mm
-            self.c.setFont(FONT, 10.5)
+            self.y -= 8 * mm
             self.c.setFillColor(GREY)
-            for line in self.subtitle:
-                self.c.drawString(MARGIN_L, self.y, line)
+            for i, line in enumerate(self.subtitle):
+                size = 10.5 if i == 0 else 9
+                self.c.setFont(FONT, size)
+                for part in self._wrap(line, FONT, size, CONTENT_W):
+                    self.c.drawString(MARGIN_L, self.y, part)
+                    self.y -= size * 0.47 * mm + 1 * mm
+            for line in self.meta_lines:
+                fnt, txt = font_for(line, FONT_B)
+                self.c.setFont(fnt, 9.5)
+                self.c.setFillColor(DARK)
+                self.c.drawString(MARGIN_L, self.y, txt)
                 self.y -= 5 * mm
-            self.y -= 2 * mm
+            self.c.setFont(FONT, 7.5)
+            self.c.setFillColor(GREY)
+            self.y -= 1 * mm
+            for line in (
+                f'Registered office: {COMPANY["registered_office"]}   ·   Operational office: {COMPANY["operational_office"]}',
+                f'Tel: {COMPANY["phone"]}   ·   Email: {COMPANY["email"]}   ·   Web: {COMPANY["website"]}',
+            ):
+                self.c.drawString(MARGIN_L, self.y, line)
+                self.y -= 3.6 * mm
             self.c.setStrokeColor(LINE)
             self.c.line(MARGIN_L, self.y, PAGE_W - MARGIN_R, self.y)
             self.y -= 8 * mm
@@ -116,23 +215,36 @@ class FormBuilder:
         return base
 
     def _wrap(self, text, font, size, max_w):
-        words = text.split(' ')
-        lines, cur = [], ''
-        for w in words:
-            trial = (cur + ' ' + w).strip()
-            if stringWidth(trial, font, size) <= max_w:
-                cur = trial
-            else:
+        """Word-wraps text to max_w. Keeps the writer's line breaks and splits words
+        (long emails, URLs) that are wider than a line on their own."""
+        lines = []
+        for para in str(text).split('\n'):
+            cur = ''
+            for w in para.split(' '):
+                if not w:
+                    continue
+                trial = (cur + ' ' + w).strip()
+                if stringWidth(trial, font, size) <= max_w:
+                    cur = trial
+                    continue
                 if cur:
                     lines.append(cur)
+                    cur = ''
+                while stringWidth(w, font, size) > max_w and len(w) > 1:
+                    cut = len(w) - 1
+                    while cut > 1 and stringWidth(w[:cut], font, size) > max_w:
+                        cut -= 1
+                    lines.append(w[:cut])
+                    w = w[cut:]
                 cur = w
-        if cur:
             lines.append(cur)
+        while len(lines) > 1 and not lines[-1]:
+            lines.pop()
         return lines or ['']
 
     def _answer_text(self, field_name, deferred_note=None):
         val = self.answers.get(field_name)
-        val = str(val).strip() if val is not None else ''
+        val = clean_answer(val) if val is not None else ''
         if val:
             return val, False
         if deferred_note:
@@ -141,7 +253,8 @@ class FormBuilder:
 
     # ---------- content elements ----------
     def section(self, number, title):
-        self.ensure_space(14 * mm)
+        # Keep the heading with the start of its content (no orphaned headings).
+        self.ensure_space(34 * mm)
         self.y -= 2 * mm
         self.c.setFillColor(BLUE)
         self.c.setFont(FONT_B, 13)
@@ -155,7 +268,7 @@ class FormBuilder:
         self.c.setFillColor(BLACK)
 
     def subheading(self, text):
-        self.ensure_space(8 * mm)
+        self.ensure_space(24 * mm)
         self.c.setFont(FONT_B, 10)
         self.c.setFillColor(DARK)
         self.c.drawString(MARGIN_L, self.y, text)
@@ -189,16 +302,26 @@ class FormBuilder:
             self.y -= 0.5 * mm
         self.c.setFillColor(BLACK)
 
-    def _answer_block(self, field_name, width, deferred_note=None, size=9.5):
-        """Draws wrapped answer text + a bottom rule. Returns nothing; advances self.y."""
+    def _answer_block(self, field_name, width, deferred_note=None, size=9.5, max_lines=None):
+        """Draws wrapped answer text + a bottom rule; advances self.y. With max_lines=None
+        (full-width fields) long answers continue onto the next page; side-by-side
+        fields pass max_lines and are cut short with an ellipsis instead."""
         text, is_placeholder = self._answer_text(field_name, deferred_note)
-        font = FONT_I if is_placeholder else FONT
+        font, text = font_for(text, FONT_I if is_placeholder else FONT)
         color = HexColor('#9ca3af') if is_placeholder else DARK
         lines = self._wrap(text, font, size, width - 2 * mm)
-        self.c.setFont(font, size)
-        self.c.setFillColor(color)
+        if max_lines and len(lines) > max_lines:
+            lines = lines[:max_lines]
+            last = lines[-1]
+            while last and stringWidth(last + '…', font, size) > width - 2 * mm:
+                last = last[:-1]
+            lines[-1] = last + '…'
         line_h = size * 1.3
         for line in lines:
+            if max_lines is None and self.y - line_h < MARGIN_BOTTOM:
+                self.new_page()
+            self.c.setFont(font, size)
+            self.c.setFillColor(color)
             self.c.drawString(self._cur_x, self.y, line)
             self.y -= line_h
         self.c.setStrokeColor(LINE)
@@ -270,7 +393,7 @@ class FormBuilder:
             else:
                 self.y = row_top_y
                 self._cur_x = cx
-                self._answer_block(name, cw)
+                self._answer_block(name, cw, max_lines=3)
                 max_drop = max(max_drop, row_top_y - self.y)
         if self.mode == 'interactive':
             self.y -= height + 4 * mm
@@ -280,7 +403,8 @@ class FormBuilder:
 
     def checkbox_group(self, question, options, field_base, size=8, other=False, deferred_note=None):
         """options: list of label strings. Field name per option = '{field_base}__{slug(option)}'."""
-        self.ensure_space(12 * mm)
+        q_lines = len(self._wrap(question, FONT_B, 9, CONTENT_W))
+        self.ensure_space(q_lines * 5 * mm + 12 * mm)
         self.c.setFont(FONT_B, 9)
         self.c.setFillColor(DARK)
         for line in self._wrap(question, FONT_B, 9, CONTENT_W):
@@ -403,7 +527,8 @@ class FormBuilder:
         self.y = y_cursor - 4 * mm
         self.c.setFillColor(BLACK)
 
-    def table(self, headers, n_rows, field_base, col_weights=None, row_h=8 * mm, header_h=7 * mm):
+    def table(self, headers, n_rows, field_base, col_weights=None, row_h=8 * mm, header_h=7 * mm, row_labels=None):
+        """row_labels: optional fixed text for the first column (it then has no field)."""
         col_weights = col_weights or [1] * len(headers)
         wsum = sum(col_weights)
         col_widths = [CONTENT_W * (w / wsum) for w in col_weights]
@@ -425,6 +550,12 @@ class FormBuilder:
                 self.c.setFillColor(BOX_BG)
                 self.c.rect(MARGIN_L, y_cursor - row_h, CONTENT_W, row_h, fill=1, stroke=0)
             for ci, w in enumerate(col_widths):
+                if ci == 0 and row_labels:
+                    self.c.setFont(FONT, 8.5)
+                    self.c.setFillColor(DARK)
+                    self.c.drawString(x + 2 * mm, y_cursor - row_h + 2.6 * mm, row_labels[r] if r < len(row_labels) else '')
+                    x += w
+                    continue
                 name = self._name(f'{field_base}_r{r}_c{ci}')
                 if self.mode == 'interactive':
                     self.form.textfield(
@@ -435,13 +566,14 @@ class FormBuilder:
                         textColor=DARK, fontSize=8.5, forceBorder=True,
                     )
                 else:
-                    val = str(self.answers.get(name) or '').strip()
+                    val = clean_answer(self.answers.get(name)).replace('\n', ' ')
                     if val:
-                        self.c.setFont(FONT, 8.5)
+                        fnt, val = font_for(val, FONT)
+                        self.c.setFont(fnt, 8.5)
                         self.c.setFillColor(DARK)
                         max_w = w - 3 * mm
                         line = val
-                        while stringWidth(line, FONT, 8.5) > max_w and len(line) > 3:
+                        while stringWidth(line, fnt, 8.5) > max_w and len(line) > 3:
                             line = line[:-2]
                         if line != val:
                             line = line[:-1] + '…'
@@ -526,9 +658,10 @@ class FormBuilder:
         self.c.setFillColor(BLACK)
 
     def _draw_typed_signature(self, field_name):
-        name = str(self.answers.get(field_name) or self.answers.get('decl_name') or '').strip()
+        name = clean_answer(self.answers.get(field_name) or self.answers.get('decl_name')).replace('\n', ' ')
         if name:
-            self.c.setFont(FONT_BI, 16)
+            fnt, name = font_for(name, FONT_BI)
+            self.c.setFont(fnt, 16)
             self.c.setFillColor(NAVY)
             self.c.drawString(MARGIN_L + 4 * mm, self.y - 13 * mm, name)
         else:
@@ -547,8 +680,8 @@ BLANK_SUBTITLE = [
     'Private and Confidential. Please complete this form in full; it will be used for recruitment and selection purposes.',
 ]
 FILLED_SUBTITLE = [
-    'Employee / Worker Application — Copy of Your Submitted Application',
-    'This is a record of the answers you submitted online. Please keep it for your reference.',
+    'Employee / Worker Application — Submitted Online',
+    'A record of the answers given in the online application form.',
 ]
 
 NI_DEFERRED_NOTE = 'Not requested at this application stage — you will be asked for this only if you progress further.'
@@ -561,9 +694,17 @@ def populate(f, include_office_section=True):
         'If you are appointed, Done-Well Cleaning Limited will provide the required written statement of employment '
         'particulars before or on your first day of work.'
     )
+    if f.mode == 'interactive':
+        f.note_box(
+            'How to return this form: upload it on our website (' + COMPANY['website'] + ' > Careers > Apply Now > '
+            'Upload your completed form), email it to ' + COMPANY['email'] + ', or post it or hand it in at our '
+            'operational office, ' + COMPANY['operational_office'] + '. You can type your answers into this PDF and '
+            'save it, or print it and complete it by hand in black ink. Questions? Call ' + COMPANY['phone'] + '.'
+        )
 
     # 1. Position applied for
     f.section('1', 'Position Applied For')
+    f.text_field('Vacancy / job title you are applying for:', 'position_title')
     f.checkbox_group(
         'Position:',
         ['Cleaning Operative', 'Domestic Cleaner', 'Commercial Cleaner', 'Deep Cleaning Operative', 'Office Cleaner', 'Other'],
@@ -735,12 +876,15 @@ def populate(f, include_office_section=True):
         'Employment rights depend on my legal employment status and are not removed merely because the arrangement '
         'is described as "zero-hours".',
     ])
+    f.ensure_space(48 * mm)  # keep name, date and signature together
     f.field_row([('Applicant name:', 'decl_name', 1), ('Date:', 'decl_date', 1)])
-    f.signature_block('Signature (type your full name to sign):', 'decl_signature')
+    f.signature_block('Signature (sign by hand if printed, or type your full name if completing on screen):', 'decl_signature')
 
     if not include_office_section:
         return
 
+    # Office section: start on a fresh page unless most of it fits below the signature.
+    f.ensure_space(110 * mm)
     f.divider()
     f.paragraph('FOR DONE-WELL CLEANING LIMITED USE ONLY', size=9)
     f.subheading('Office Use — Recruitment Record')
@@ -752,10 +896,8 @@ def populate(f, include_office_section=True):
     f.field_row([('Proposed pay rate (£ per hour):', 'office_pay_rate', 1), ('Proposed start date:', 'office_start_date', 1)])
 
     f.subheading('Pre-employment checks')
-    f.table(['Check', 'Status', 'Date', 'Checked by'], 6, 'office_check', col_weights=[2, 2, 1, 1.5])
-    f.paragraph(
-        'Rows above: Identity, Right to Work, References, DBS, Qualifications, Other checks.', italic=True, size=8,
-    )
+    f.table(['Check', 'Status', 'Date', 'Checked by'], 6, 'office_check', col_weights=[2, 2, 1, 1.5],
+            row_labels=['Identity', 'Right to work', 'References', 'DBS', 'Qualifications', 'Other checks'])
 
     f.checkbox_group('DBS level required:', ['Basic', 'Standard', 'Enhanced', 'Enhanced + Barred List', 'None'], 'office_dbs_level')
     f.field_row([('DBS eligibility confirmed by:', 'office_dbs_confirmed_by', 2), ('Date:', 'office_dbs_date', 1)])
@@ -774,12 +916,14 @@ def render_blank_pdf(out_path):
     f.finish()
 
 
-def render_filled_pdf(answers, signature_png_bytes=None):
+def render_filled_pdf(answers, signature_png_bytes=None, meta_lines=None):
     """Generates a completed-application PDF (static text/checks/signature) from a
     dict of {field_name: value}. Checkbox fields are truthy when checked.
+    meta_lines: short lines printed under the title (e.g. position, submission time).
     Returns raw PDF bytes."""
     buf = io.BytesIO()
-    f = FormBuilder(buf, TITLE, FILLED_SUBTITLE, mode='filled', answers=answers or {}, signature_bytes=signature_png_bytes)
+    f = FormBuilder(buf, TITLE, FILLED_SUBTITLE, mode='filled', answers=answers or {},
+                    signature_bytes=signature_png_bytes, meta_lines=meta_lines)
     populate(f, include_office_section=False)
     f.finish()
     return buf.getvalue()
@@ -787,6 +931,7 @@ def render_filled_pdf(answers, signature_png_bytes=None):
 
 if __name__ == '__main__':
     import sys
-    out = sys.argv[1] if len(sys.argv) > 1 else 'done-well-job-application-form-fillable.pdf'
+    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), 'static', 'documents', 'done-well-job-application-form-fillable.pdf')
     render_blank_pdf(out)
     print('Wrote', out)
