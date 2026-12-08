@@ -930,6 +930,8 @@ document.addEventListener("DOMContentLoaded", function () {
         var FLOW_STATE_KEY = "serviceFlowWizard";
         var currentServiceIndex = 0;
         var activeStep = 1;
+        var ignoreNextPopstate = false; // set when we remove our own history entry on close
+        var lastFocusBeforeFlow = null; // element to return focus to when the booking window closes
         var serviceQueue = []; // Reordered service IDs for the flow
         var submissionPending = false; // Lock to prevent duplicate form submissions
         var pendingDomesticEntry = false; // True when the flow was triggered from a domestic CTA
@@ -937,16 +939,18 @@ document.addEventListener("DOMContentLoaded", function () {
         var surveySubmitLabel = "Submit Enquiry";
 
         var setSubmitButtonLabel = function (hasSurvey) {
-            if (!flowSubmitButton) {
+            if (!flowSubmitButton || submissionPending) {
                 return;
             }
             // Hide prebook (Pay Online) option for survey/custom services — no payment taken
             var prebookLabel = serviceFlowForm ? serviceFlowForm.querySelector('.flow-payment-choice__option input[value="prebook_save"]') : null;
             var prebookWrap = prebookLabel ? prebookLabel.closest('.flow-payment-choice__option') : null;
+            // Survey requests and quote-only items can't be paid online (the server books them as pay later)
+            var noOnlinePayment = hasSurvey || Boolean(lastSummaryTotals && lastSummaryTotals.hasCustom);
             if (prebookWrap) {
-                prebookWrap.style.display = hasSurvey ? 'none' : '';
+                prebookWrap.style.display = noOnlinePayment ? 'none' : '';
                 // If prebook was selected and we're switching to survey, reset to pay_in_person
-                if (hasSurvey && normalizePaymentOptionValue(flowState && flowState.payment_option) === 'prebook_save') {
+                if (noOnlinePayment && normalizePaymentOptionValue(flowState && flowState.payment_option) === 'prebook_save') {
                     flowState.payment_option = 'pay_in_person';
                     var inPersonInput = serviceFlowForm ? serviceFlowForm.querySelector('input[name="flow_payment_option"][value="pay_in_person"]') : null;
                     if (inPersonInput) inPersonInput.checked = true;
@@ -958,16 +962,40 @@ document.addEventListener("DOMContentLoaded", function () {
             }
             var selectedPaymentOption = normalizePaymentOptionValue(flowState && flowState.payment_option);
             if (selectedPaymentOption === "prebook_save") {
-                var _total = lastSummaryTotals && typeof lastSummaryTotals.serviceTotal === "number" && !lastSummaryTotals.hasSurvey && !lastSummaryTotals.hasCustom
-                    ? lastSummaryTotals.serviceTotal : null;
-                // Apply prebook discount to show the actual charge
-                var _prebookRadio = serviceFlowForm ? serviceFlowForm.querySelector('input[value="prebook_save"][data-discount-percent]') : null;
-                var _discPct = _prebookRadio ? parseFloat(_prebookRadio.getAttribute("data-discount-percent") || "0") : 0;
-                if (_total !== null && _discPct > 0) _total = _total * (1 - _discPct / 100);
-                flowSubmitButton.textContent = _total !== null ? "Pay " + formatPrice(_total) + " now" : "Pay Now & Confirm";
+                // The amount charged: services + travel, less the pay-now discount (same rounding as the server)
+                var _total = getEstimatedGrandTotal();
+                flowSubmitButton.textContent = _total !== null ? "Pay " + formatPrice(prebookPayable(_total)) + " now" : "Pay Now & Confirm";
             } else {
                 flowSubmitButton.textContent = defaultSubmitLabel;
             }
+        };
+
+        var getPrebookPercent = function () {
+            var radio = serviceFlowForm ? serviceFlowForm.querySelector('input[value="prebook_save"][data-discount-percent]') : null;
+            var pct = radio ? parseFloat(radio.getAttribute("data-discount-percent") || "0") : 0;
+            return pct > 0 ? Math.min(pct, 100) : 0;
+        };
+
+        // calculate_prebook_discount_with_percent() in app.py: round the total, apply the percent, round half-up
+        var prebookPayable = function (total) {
+            var pct = getPrebookPercent();
+            return pct > 0 ? roundMoney(roundMoney(total) * (1 - pct / 100)) : roundMoney(total);
+        };
+
+        var getCurrentTravelFee = function () {
+            var quote = flowState && (flowState.travelQuote || getStoredTravelQuote());
+            return quote && typeof quote.travel_fee === "number" && !Number.isNaN(quote.travel_fee) && quote.travel_fee > 0 ? quote.travel_fee : 0;
+        };
+
+        // Services + travel for a fully priced basket; null when a survey/quote item makes it unknown
+        var getEstimatedGrandTotal = function () {
+            if (!lastSummaryTotals || lastSummaryTotals.hasSurvey || lastSummaryTotals.hasCustom || typeof lastSummaryTotals.serviceTotal !== "number") {
+                return null;
+            }
+            if (!lastSummaryTotals.serviceTotal) {
+                return null;
+            }
+            return roundMoney(lastSummaryTotals.serviceTotal + getCurrentTravelFee());
         };
 
         var createDefaultFlowState = function () {
@@ -1194,7 +1222,9 @@ document.addEventListener("DOMContentLoaded", function () {
             if (flowContractFrequencyInput) {
                 flowContractFrequencyInput.required = frequencyRequired;
                 if (flowContractDayInput) flowContractDayInput.required = frequencyRequired;
-                if (!shouldShow) {
+                // Forget contract answers once the basket holds only one-off services. While it is still
+                // empty, keep a frequency/day chosen on a plan page ("Book This Plan") for the contract step.
+                if (!shouldShow && getOrderedSelections().length > 0) {
                     flowContractFrequencyInput.value = "";
                     flowState.schedule.contract_frequency = "";
                     if (flowContractDayInput) { flowContractDayInput.value = ""; }
@@ -1218,6 +1248,15 @@ document.addEventListener("DOMContentLoaded", function () {
             if (!flowMiniCartTotal) {
                 return;
             }
+            var basketEmpty = getOrderedSelections().length === 0;
+            if (basketEmpty) {
+                // Nothing chosen yet: no "£0.00" subtotal and no travel fee on its own
+                if (flowMiniServicesTotal) flowMiniServicesTotal.textContent = "—";
+                if (flowMiniLogisticsRow) flowMiniLogisticsRow.style.display = "none";
+                flowMiniCartTotal.textContent = "No services selected yet";
+                return;
+            }
+            serviceTotal = typeof serviceTotal === "number" ? roundMoney(serviceTotal) : serviceTotal;
             var visibleTravel = typeof travelFee === "number" && travelFee > 0 && !hasSurvey;
             if (flowMiniServicesTotal) {
                 if (hasSurvey) {
@@ -1238,7 +1277,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 grand = serviceTotal;
             }
             if (visibleTravel) {
-                grand = (grand || 0) + travelFee;
+                grand = roundMoney((grand || 0) + travelFee);
             }
 
             if (flowMiniCartTotal) {
@@ -1257,9 +1296,9 @@ document.addEventListener("DOMContentLoaded", function () {
             (function() {
                 var prebookRadio = document.querySelector('input[name="flow_payment_option"][value="prebook_save"]');
                 if (!prebookRadio) return;
-                var pct = parseFloat(prebookRadio.getAttribute("data-discount-percent") || "0");
+                var pct = getPrebookPercent();
                 if (!pct || hasSurvey || hasCustom || grand === null) return;
-                var saving = grand * (pct / 100);
+                var saving = roundMoney(grand - prebookPayable(grand));
                 var savingsAmountEl = document.getElementById("prebook-savings-amount");
                 var savingsValueEl = document.getElementById("prebook-savings-value");
                 if (savingsAmountEl) savingsAmountEl.textContent = pct + "% — save " + formatPrice(saving);
@@ -1268,6 +1307,9 @@ document.addEventListener("DOMContentLoaded", function () {
         };
 
         var updateSummaryTotals = function (serviceTotal, hasCustom, travelMessage, hasSurvey) {
+            if (typeof serviceTotal === "number" && !Number.isNaN(serviceTotal)) {
+                serviceTotal = roundMoney(serviceTotal);
+            }
             lastSummaryTotals = { serviceTotal: serviceTotal, hasCustom: hasCustom, hasSurvey: hasSurvey };
 
             if (flowSummaryServicesTotal) {
@@ -1318,7 +1360,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 grandTotal = serviceTotal;
             }
             if (typeof travelFee === "number" && !Number.isNaN(travelFee)) {
-                grandTotal = (grandTotal || 0) + travelFee;
+                grandTotal = roundMoney((grandTotal || 0) + travelFee);
             }
 
             if (flowSummaryTotal) {
@@ -1334,6 +1376,7 @@ document.addEventListener("DOMContentLoaded", function () {
             }
 
             updateMiniCartTotals(serviceTotal, travelVisible ? travelFee : null, hasCustom, hasSurvey);
+            setSubmitButtonLabel(hasSurvey);
             if (askForPostcode) {
                 updateSummaryNextState();
             }
@@ -1785,7 +1828,9 @@ document.addEventListener("DOMContentLoaded", function () {
             var headerCol2 = service.table_header_col2 || 'Standard Price';
             var headerCol3 = service.table_header_col3 || 'Upgrade Option';
 
-            var selectedRateId = (previousSelection && previousSelection.payload && previousSelection.payload.rate_id) || rates[0].id;
+            // Nothing is ticked until the customer picks their property size (a pre-ticked first row looked chosen
+            // but wasn't in the basket, and clicking it again did nothing)
+            var selectedRateId = (previousSelection && previousSelection.payload && previousSelection.payload.rate_id) || null;
             var deepSelections = {};
             if (previousSelection && previousSelection.payload && previousSelection.payload.rate_id) {
                 deepSelections[previousSelection.payload.rate_id] = previousSelection.payload.variant === "deep";
@@ -1857,7 +1902,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     deepCheck.checked = deepChecked;
                     var upgradeText = document.createElement("div");
                     upgradeText.className = "tenancy-upgrade__label";
-                    upgradeText.textContent = deepPrice !== null ? "Add carpet" : "Not available";
+                    upgradeText.textContent = deepPrice !== null ? "Add deep carpet cleaning" : "Not available";
                     upgradePrice = document.createElement("div");
                     upgradePrice.className = "tenancy-upgrade__price";
                     upgradeLabel.appendChild(deepCheck);
@@ -1943,13 +1988,13 @@ document.addEventListener("DOMContentLoaded", function () {
                         meta.priceLabel.textContent = "Survey";
                     } else {
                         meta.priceValue.textContent = typeof activePrice === "number" ? formatPrice(activePrice) : (meta.blockerMsg || "Custom quote");
-                        meta.priceLabel.textContent = deepOn ? "With carpet" : "Standard clean";
+                        meta.priceLabel.textContent = deepOn ? "With deep carpet cleaning" : "Standard clean";
                     }
                 });
             }
 
             function emit() {
-                var chosen = rates.find(function (r) { return String(r.id) === String(selectedRateId); }) || rates[0];
+                var chosen = selectedRateId === null ? null : rates.find(function (r) { return String(r.id) === String(selectedRateId); });
                 if (!chosen) {
                     onChange(null);
                     return;
@@ -1957,7 +2002,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 var deepOn = Boolean(deepSelections[chosen.id]) && chosen.deep_clean_price !== null && chosen.deep_clean_price !== undefined;
                 var priceValue = deepOn ? normalizePriceValue(chosen.deep_clean_price) : normalizePriceValue(chosen.standard_price);
                 var isBlocker = Boolean(chosen.is_blocker);
-                var optionDetails = deepOn ? "With carpet (deep)" : "Standard clean";
+                var optionDetails = deepOn ? "With deep carpet cleaning" : "Standard clean";
                 if (chosen.blocker_msg) {
                     optionDetails += " • " + chosen.blocker_msg;
                 }
@@ -2133,6 +2178,9 @@ document.addEventListener("DOMContentLoaded", function () {
             var previousStaff = previousSelection && previousSelection.payload ? previousSelection.payload.staff : null;
             var previousHours = previousSelection && previousSelection.payload ? previousSelection.payload.hours : null;
             var previousRooms = (previousSelection && previousSelection.payload && previousSelection.payload.rooms) || {};
+            // Packages priced by cleaners x hours only go in the basket once the customer picks
+            // one (just looking at this service, or skipping it, must not add it)
+            var hasChosen = Boolean(previousSelection && previousSelection.payload && previousSelection.payload.tier_id);
 
             // ── Tier list (same style as Airbnb) ──────────────────────────────
             var listWrap = document.createElement('div');
@@ -2155,7 +2203,8 @@ document.addEventListener("DOMContentLoaded", function () {
                     '<strong>' + escapeHtml(tier.tier_name || 'Deep clean') + '</strong>' +
                     '<span style="font-size:0.85rem;color:#6b7280;">' + hint + '</span>' +
                     '</div>';
-                label.addEventListener('click', function () { selectTier(tier.id); });
+                label.setAttribute('aria-pressed', 'false');
+                label.addEventListener('click', function () { hasChosen = true; selectTier(tier.id); });
                 listWrap.appendChild(label);
             });
 
@@ -2322,6 +2371,10 @@ document.addEventListener("DOMContentLoaded", function () {
                     plusBtn.type = 'button';
                     plusBtn.textContent = '+';
                     plusBtn.style.cssText = minusBtn.style.cssText;
+                    minusBtn.setAttribute('aria-label', 'Remove one ' + name);
+                    plusBtn.setAttribute('aria-label', 'Add one ' + name);
+                    qtyEl.setAttribute('aria-live', 'polite');
+                    qtyEl.setAttribute('aria-label', name + ': ' + roomQty[name]);
 
                     minusBtn.addEventListener('click', function () {
                         roomQty[name] = Math.max(0, roomQty[name] - 1);
@@ -2346,8 +2399,13 @@ document.addEventListener("DOMContentLoaded", function () {
 
             var selectTier = function (tierId) {
                 selectedId = tierId;
+                var tierForState = tiers.find(function (t) { return String(t.id) === String(tierId); }) || tiers[0];
+                // A tier with a size picker is just a heading for it; otherwise only mark a real choice
+                var showSelected = hasChosen || tiers.length === 1 || (Array.isArray(tierForState.rooms_config) && tierForState.rooms_config.length > 0);
                 Array.from(listWrap.querySelectorAll('.flow-option')).forEach(function (row) {
-                    row.classList.toggle('is-selected', String(row.getAttribute('data-tier-id')) === String(tierId));
+                    var isSel = showSelected && String(row.getAttribute('data-tier-id')) === String(tierId);
+                    row.classList.toggle('is-selected', isSel);
+                    row.setAttribute('aria-pressed', isSel ? 'true' : 'false');
                 });
                 var tier = tiers.find(function (t) { return String(t.id) === String(selectedId); }) || tiers[0];
                 var minS = Math.max(Number(tier.min_staff) || 1, 1);
@@ -2387,7 +2445,8 @@ document.addEventListener("DOMContentLoaded", function () {
                 var fixH = tier.fixed_hours != null ? Number(tier.fixed_hours) : null;
                 var minS = Math.max(Number(tier.min_staff) || 1, 1);
                 var minH = Math.max(Number(tier.min_hours) || 1, 0.5);
-                var staff = fixS != null ? fixS : Math.max(Number(staffInput.value) || minS, minS);
+                // Whole cleaners only (the server counts staff as an integer)
+                var staff = fixS != null ? fixS : Math.min(Math.max(Math.floor(Number(staffInput.value)) || minS, minS), MAX_STAFF);
                 var rc = Array.isArray(tier.rooms_config) ? tier.rooms_config : null;
 
                 var hours;
@@ -2405,11 +2464,12 @@ document.addEventListener("DOMContentLoaded", function () {
                         roomSummary = rc.filter(function(r){ return (roomQty[r.name||r.label||'Room']||0) > 0; })
                             .map(function(r){ return r.name||r.label||'Room'; }).join('');
                     }
+                    // The price box below already asks for a choice, so only describe what was picked
                     roomsNote.textContent = roomSummary
-                        ? (sizeMode ? roomSummary : 'Selected: ' + roomSummary) + ' → ' + hours + ' hrs'
-                        : (sizeMode ? 'Choose your property size to calculate the price' : 'Select rooms above to calculate price');
+                        ? (sizeMode ? roomSummary : 'Selected: ' + roomSummary) + ': about ' + hours + ' hrs of cleaning'
+                        : '';
                 } else {
-                    hours = fixH != null ? fixH : Math.max(Number(hoursInput.value) || minH, minH);
+                    hours = fixH != null ? fixH : Math.min(Math.max(Number(hoursInput.value) || minH, minH), MAX_HOURS);
                 }
 
                 var rate = normalizePriceValue(tier.hourly_rate);
@@ -2444,7 +2504,11 @@ document.addEventListener("DOMContentLoaded", function () {
                     ].join('') : 'Custom quote';
                 }
 
-                if (hasRoomsMode && hours === 0) {
+                if (!hasRoomsMode && !hasChosen) {
+                    summary.innerHTML = '<div style="color:#6b7280;font-size:0.9rem;text-align:center;padding:0.5rem 0;">Choose a package above to see your price.</div>';
+                }
+
+                if ((hasRoomsMode && hours === 0) || (!hasRoomsMode && !hasChosen)) {
                     // Nothing chosen yet: keep it out of the basket (no "Hours: 0 / from £0.00")
                     onChange(null);
                     return;
@@ -2453,7 +2517,10 @@ document.addEventListener("DOMContentLoaded", function () {
                 onChange({
                     optionId: tier ? tier.id : null,
                     optionLabel: tier ? (tier.tier_name || 'Deep clean') : 'Deep clean',
-                    optionDetails: hasRoomsMode ? 'Hours: ' + hours : 'Staff: ' + staff + ' • Hours: ' + hours,
+                    // Same wording as the label the server stores (resolve_service_selections)
+                    optionDetails: hasRoomsMode
+                        ? roomSummary + ' · approx. ' + hours + ' hrs'
+                        : staff + ' cleaner' + (staff !== 1 ? 's' : '') + ' × ' + hours + ' hrs',
                     price: total,
                     priceDisplay: total !== null ? formatPrice(total) : (hasRoomsMode ? 'Select rooms' : 'Custom quote'),
                     modelType: 'deep',
@@ -2469,8 +2536,20 @@ document.addEventListener("DOMContentLoaded", function () {
                 });
             }
 
-            staffInput.addEventListener('input', emit);
-            hoursInput.addEventListener('input', emit);
+            var chooseAndEmit = function () {
+                if (!hasChosen) {
+                    hasChosen = true;
+                    // Highlight the package without touching the number being typed
+                    Array.from(listWrap.querySelectorAll('.flow-option')).forEach(function (row) {
+                        var isSel = String(row.getAttribute('data-tier-id')) === String(selectedId);
+                        row.classList.toggle('is-selected', isSel);
+                        row.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+                    });
+                }
+                emit();
+            };
+            staffInput.addEventListener('input', chooseAndEmit);
+            hoursInput.addEventListener('input', chooseAndEmit);
             selectTier(selectedId);
             // Only auto-select if there was a previous selection, otherwise let user choose
             if (previousSelection && previousSelection.payload && previousSelection.payload.tier_id) {
@@ -2532,9 +2611,10 @@ document.addEventListener("DOMContentLoaded", function () {
             requestBtn.className = 'button button--primary';
             requestBtn.style.cssText = 'margin-top:1rem;width:100%;justify-content:center;';
             var setRequested = function (requested) {
-                requestBtn.textContent = requested ? '✓ Survey requested (tap to remove)' : 'Request a survey for this service';
+                requestBtn.textContent = requested ? 'Survey requested (select again to remove)' : 'Request a survey for this service';
                 requestBtn.classList.toggle('button--ghost', requested);
                 requestBtn.classList.toggle('button--primary', !requested);
+                requestBtn.setAttribute('aria-pressed', requested ? 'true' : 'false');
             };
             var alreadyRequested = Boolean(previousSelection && previousSelection.payload && previousSelection.payload.is_survey_request);
             setRequested(alreadyRequested);
@@ -2550,10 +2630,24 @@ document.addEventListener("DOMContentLoaded", function () {
             }
         };
 
+        var MAX_STAFF = 20;
+        var MAX_HOURS = 24;
+
+        // Number field helper: lets the customer type freely (no rewriting mid-typing), tidies the
+        // value when they leave the field, and reports the value used for the price.
+        var readNumberField = function (input, min, max, wholeNumber) {
+            var raw = Number(input.value);
+            if (!Number.isFinite(raw) || input.value === "") {
+                return min;
+            }
+            if (wholeNumber) raw = Math.floor(raw);
+            return Math.min(Math.max(raw, min), max);
+        };
+
         var renderAirbnbConfigurator = function (service, previousSelection, onChange) {
             var tiers = Array.isArray(service.pricing_tiers) ? service.pricing_tiers : [];
             if (!tiers.length) {
-                flowOptionsContainer.innerHTML = "<p>No Airbnb packages configured.</p>";
+                flowOptionsContainer.innerHTML = "<p>No packages are set up for this service yet. Please call us for a quote.</p>";
                 onChange(null);
                 return;
             }
@@ -2563,10 +2657,26 @@ document.addEventListener("DOMContentLoaded", function () {
             var hasChosen = Boolean(previousSelection && previousSelection.payload && previousSelection.payload.tier_id);
             var previousStaff = previousSelection && previousSelection.payload ? previousSelection.payload.staff : null;
             var previousHours = previousSelection && previousSelection.payload ? previousSelection.payload.hours : null;
+            var isContractService = String(service.service_category || "").toLowerCase() === "contract";
+            var FREQUENCY_KEYS = ["weekly", "fortnightly", "monthly"];
+            var tierFrequency = function (tier) {
+                var key = String((tier && tier.tier_name) || "").trim().toLowerCase();
+                return FREQUENCY_KEYS.indexOf(key) !== -1 ? key : "";
+            };
+            // Arriving from a "Book this plan" button: preselect the package named after that frequency
+            if (!hasChosen && isContractService && flowState.schedule && flowState.schedule.contract_frequency) {
+                var planTier = tiers.find(function (t) { return tierFrequency(t) === flowState.schedule.contract_frequency; });
+                if (planTier) {
+                    selectedId = planTier.id;
+                    hasChosen = true;
+                }
+            }
 
             var listWrap = document.createElement("div");
             listWrap.style.display = "grid";
             listWrap.style.gap = "0.6rem";
+            listWrap.setAttribute("role", "radiogroup");
+            listWrap.setAttribute("aria-label", "Choose a package");
 
             tiers.forEach(function (tier) {
                 var label = document.createElement("label");
@@ -2578,7 +2688,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
                 var radio = document.createElement("input");
                 radio.type = "radio";
-                radio.name = "airbnb-tier";
+                radio.name = "airbnb-tier-" + service.id;
                 radio.value = tier.id;
                 radio.checked = hasChosen && String(selectedId) === String(tier.id);
 
@@ -2586,12 +2696,16 @@ document.addEventListener("DOMContentLoaded", function () {
                 details.className = "flow-option__details";
 
                 var strong = document.createElement("strong");
-                strong.textContent = tier.tier_name || "Airbnb package";
+                strong.textContent = tier.tier_name || "Package";
                 details.appendChild(strong);
 
                 var sub = document.createElement("span");
-                var minStaff = Number(tier.min_staff) || 1;
-                sub.textContent = "Min " + minStaff + " staff";
+                var minStaff = Math.max(Number(tier.min_staff) || 1, 1);
+                var minHours = Math.max(Number(tier.min_hours) || 1, 0.5);
+                var fixedStaff = tier.fixed_staff != null ? Number(tier.fixed_staff) : null;
+                var fixedHours = tier.fixed_hours != null ? Number(tier.fixed_hours) : null;
+                sub.textContent = (fixedStaff != null ? fixedStaff + " cleaner" + (fixedStaff !== 1 ? "s" : "") : "Min " + minStaff + " cleaner" + (minStaff !== 1 ? "s" : ""))
+                    + " · " + (fixedHours != null ? fixedHours + " hrs" : "min " + minHours + " hr" + (minHours !== 1 ? "s" : ""));
                 details.appendChild(sub);
 
                 meta.appendChild(radio);
@@ -2608,16 +2722,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 radio.addEventListener("change", function () {
                     selectedId = tier.id;
                     hasChosen = true;
-                    emit();
-                });
-
-                label.addEventListener("click", function (event) {
-                    if (event.target && event.target.tagName === "INPUT") {
-                        return;
-                    }
-                    radio.checked = true;
-                    selectedId = tier.id;
-                    hasChosen = true;
+                    applyTierLimits(true);
                     emit();
                 });
 
@@ -2630,52 +2735,81 @@ document.addEventListener("DOMContentLoaded", function () {
             controls.style.gridTemplateColumns = "repeat(auto-fit, minmax(180px, 1fr))";
             controls.style.marginTop = "1rem";
 
-            var _initTier = tiers.find(function(t) { return String(t.id) === String(selectedId); }) || tiers[0];
-            var _initMin = Math.max(Number(_initTier && _initTier.min_staff) || 1, 1);
-            var _initMinHours = Math.max(Number(_initTier && _initTier.min_hours) || 1, 0.5);
-            var _initFixed = _initTier && _initTier.fixed_staff != null ? Number(_initTier.fixed_staff) : null;
-            var _initFixedHours = _initTier && _initTier.fixed_hours != null ? Number(_initTier.fixed_hours) : null;
+            var makeNumberField = function (idSuffix) {
+                var wrap = document.createElement("label");
+                wrap.style.display = "flex";
+                wrap.style.flexDirection = "column";
+                wrap.style.gap = "0.35rem";
+                var text = document.createElement("span");
+                var input = document.createElement("input");
+                input.type = "number";
+                input.inputMode = "decimal";
+                input.id = "flow-" + idSuffix + "-" + service.id;
+                var hint = document.createElement("small");
+                hint.className = "flow-input-hint";
+                hint.id = input.id + "-hint";
+                input.setAttribute("aria-describedby", hint.id);
+                wrap.appendChild(text);
+                wrap.appendChild(input);
+                wrap.appendChild(hint);
+                return { wrap: wrap, text: text, input: input, hint: hint };
+            };
 
-            var staffLabel = document.createElement("label");
-            staffLabel.style.display = "flex";
-            staffLabel.style.flexDirection = "column";
-            staffLabel.style.gap = "0.35rem";
-            var staffLabelText = document.createElement("span");
-            staffLabel.appendChild(staffLabelText);
-            var staffInput = document.createElement("input");
-            staffInput.type = "number";
+            var staffField = makeNumberField("staff");
+            var hoursField = makeNumberField("hours");
+            var staffInput = staffField.input;
+            var hoursInput = hoursField.input;
             staffInput.step = 1;
-            staffInput.min = _initFixed != null ? _initFixed : _initMin;
-            staffInput.value = _initFixed != null ? _initFixed : (previousStaff ? Math.max(Number(previousStaff), _initMin) : _initMin);
-            if (_initFixed != null) { staffInput.readOnly = true; staffInput.style.background = '#f1f5f9'; staffInput.style.cursor = 'not-allowed'; }
-            staffLabelText.textContent = (_initTier && _initTier.staff_label || "Number of Staff") + (_initFixed != null ? " (fixed: " + _initFixed + ")" : " (min " + _initMin + ")");
-            staffLabel.appendChild(staffInput);
-
-            var hoursLabel = document.createElement("label");
-            hoursLabel.style.display = "flex";
-            hoursLabel.style.flexDirection = "column";
-            hoursLabel.style.gap = "0.35rem";
-            var hoursLabelText = document.createElement("span");
-            hoursLabel.appendChild(hoursLabelText);
-            var hoursInput = document.createElement("input");
-            hoursInput.type = "number";
+            staffInput.inputMode = "numeric";
             hoursInput.step = 0.5;
-            hoursInput.min = _initFixedHours != null ? _initFixedHours : _initMinHours;
-            hoursInput.value = _initFixedHours != null ? _initFixedHours : (previousHours ? Math.max(Number(previousHours), _initMinHours) : _initMinHours);
-            if (_initFixedHours != null) { hoursInput.readOnly = true; hoursInput.style.background = '#f1f5f9'; hoursInput.style.cursor = 'not-allowed'; }
-            hoursLabelText.textContent = (_initTier && _initTier.hours_label || "Hours Required") + (_initFixedHours != null ? " (fixed: " + _initFixedHours + ")" : " (min " + _initMinHours + ")");
-            hoursLabel.appendChild(hoursInput);
+            var _initTier = tiers.find(function (t) { return String(t.id) === String(selectedId); }) || tiers[0];
+            var _initMinStaff = Math.max(Number(_initTier.min_staff) || 1, 1);
+            var _initMinHours = Math.max(Number(_initTier.min_hours) || 1, 0.5);
+            staffInput.value = previousStaff ? Math.max(Number(previousStaff), _initMinStaff) : _initMinStaff;
+            hoursInput.value = previousHours ? Math.max(Number(previousHours), _initMinHours) : _initMinHours;
 
-            controls.appendChild(staffLabel);
-            controls.appendChild(hoursLabel);
+            controls.appendChild(staffField.wrap);
+            controls.appendChild(hoursField.wrap);
 
             var summary = document.createElement("div");
             summary.className = "price-summary-box";
             summary.style.marginTop = "0.85rem";
+            summary.setAttribute("aria-live", "polite");
 
             flowOptionsContainer.appendChild(listWrap);
             flowOptionsContainer.appendChild(controls);
             flowOptionsContainer.appendChild(summary);
+
+            var currentTier = function () {
+                return tiers.find(function (t) { return String(t.id) === String(selectedId); }) || tiers[0];
+            };
+
+            // Labels, limits and read-only state for the chosen package. resetValues raises
+            // values below the new package's minimums (used when the package changes).
+            var applyTierLimits = function (resetValues) {
+                var tier = currentTier();
+                var minStaff = Math.max(Number(tier.min_staff) || 1, 1);
+                var minHours = Math.max(Number(tier.min_hours) || 1, 0.5);
+                var fixedStaff = tier.fixed_staff != null ? Number(tier.fixed_staff) : null;
+                var fixedHours = tier.fixed_hours != null ? Number(tier.fixed_hours) : null;
+                [[staffField, fixedStaff, minStaff, MAX_STAFF, tier.staff_label || "Number of cleaners"],
+                 [hoursField, fixedHours, minHours, MAX_HOURS, tier.hours_label || "Hours"]].forEach(function (cfg) {
+                    var field = cfg[0], fixed = cfg[1], min = cfg[2], max = cfg[3], text = cfg[4];
+                    field.input.readOnly = fixed != null;
+                    field.input.style.background = fixed != null ? "#f1f5f9" : "";
+                    field.input.style.cursor = fixed != null ? "not-allowed" : "";
+                    field.input.min = fixed != null ? fixed : min;
+                    field.input.max = fixed != null ? fixed : max;
+                    field.text.textContent = text;
+                    field.hint.textContent = fixed != null ? "Set for this package" : "Minimum " + min + (field === hoursField ? " hr" + (min !== 1 ? "s" : "") : "");
+                    field.hint.classList.remove("is-warning");
+                    if (fixed != null) {
+                        field.input.value = fixed;
+                    } else if (resetValues && (!Number.isFinite(Number(field.input.value)) || Number(field.input.value) < min)) {
+                        field.input.value = min;
+                    }
+                });
+            };
 
             function emit() {
                 Array.from(listWrap.querySelectorAll('.flow-option')).forEach(function (row) {
@@ -2683,74 +2817,51 @@ document.addEventListener("DOMContentLoaded", function () {
                     row.classList.toggle('is-selected', hasChosen && String(rowId) === String(selectedId));
                 });
 
-                var tier = tiers.find(function (t) { return String(t.id) === String(selectedId); }) || tiers[0];
+                var tier = currentTier();
                 var minStaff = Math.max(Number(tier.min_staff) || 1, 1);
                 var minHours = Math.max(Number(tier.min_hours) || 1, 0.5);
                 var fixedStaff = tier.fixed_staff != null ? Number(tier.fixed_staff) : null;
                 var fixedHours = tier.fixed_hours != null ? Number(tier.fixed_hours) : null;
-
-                // Staff input
-                if (fixedStaff != null) {
-                    staffInput.readOnly = true;
-                    staffInput.style.background = '#f1f5f9';
-                    staffInput.style.cursor = 'not-allowed';
-                    staffInput.value = fixedStaff;
-                    staffInput.min = fixedStaff;
-                    staffLabelText.textContent = (tier.staff_label || "Number of Staff") + " (fixed: " + fixedStaff + ")";
-                } else {
-                    staffInput.readOnly = false;
-                    staffInput.style.background = '';
-                    staffInput.style.cursor = '';
-                    staffInput.min = minStaff;
-                    staffLabelText.textContent = (tier.staff_label || "Number of Staff") + " (min " + minStaff + ")";
-                    if (!Number.isFinite(Number(staffInput.value)) || Number(staffInput.value) < minStaff) {
-                        staffInput.value = minStaff;
+                var staff = fixedStaff != null ? fixedStaff : readNumberField(staffInput, minStaff, MAX_STAFF, true);
+                var hours = fixedHours != null ? fixedHours : readNumberField(hoursInput, minHours, MAX_HOURS, false);
+                // Tell the customer when what they typed is outside the package's limits
+                [[staffField, staffInput, staff, fixedStaff], [hoursField, hoursInput, hours, fixedHours]].forEach(function (cfg) {
+                    var typed = Number(cfg[1].value);
+                    var adjusted = cfg[3] == null && cfg[1].value !== "" && Number.isFinite(typed) && typed !== cfg[2];
+                    cfg[0].hint.classList.toggle("is-warning", adjusted);
+                    if (adjusted) {
+                        cfg[0].hint.textContent = "Priced at " + cfg[2] + (cfg[0] === hoursField ? " hrs" : "") + " (allowed: " + cfg[1].min + " to " + cfg[1].max + ")";
                     }
-                }
-
-                // Hours input
-                if (fixedHours != null) {
-                    hoursInput.readOnly = true;
-                    hoursInput.style.background = '#f1f5f9';
-                    hoursInput.style.cursor = 'not-allowed';
-                    hoursInput.value = fixedHours;
-                    hoursInput.min = fixedHours;
-                    hoursLabelText.textContent = (tier.hours_label || "Hours Required") + " (fixed: " + fixedHours + ")";
-                } else {
-                    hoursInput.readOnly = false;
-                    hoursInput.style.background = '';
-                    hoursInput.style.cursor = '';
-                    hoursInput.min = minHours;
-                    hoursLabelText.textContent = (tier.hours_label || "Hours Required") + " (min " + minHours + ")";
-                    if (!Number.isFinite(Number(hoursInput.value)) || Number(hoursInput.value) < minHours) {
-                        hoursInput.value = minHours;
-                    }
-                }
-
-                var staff = Number(staffInput.value);
-                var hours = Number(hoursInput.value);
+                });
 
                 var rate = normalizePriceValue(tier.hourly_rate);
                 var equipment = normalizePriceValue(tier.equipment_fee) || 0;
                 var detergent = normalizePriceValue(tier.detergent_fee) || 0;
                 var total = rate !== null ? roundMoney((rate * staff * hours) + equipment + detergent) : null;
 
+                if (!hasChosen) {
+                    summary.innerHTML = '<div style="color:#6b7280;font-size:0.9rem;text-align:center;padding:0.5rem 0;">Choose a package above to see your price.</div>';
+                    return;
+                }
+
                 summary.innerHTML = rate !== null ? [
-                    '<div class="row"><span>Package:</span><span>' + escapeHtml(tier.tier_name || 'Airbnb package') + '</span></div>',
+                    '<div class="row"><span>Package:</span><span>' + escapeHtml(tier.tier_name || 'Package') + '</span></div>',
                     '<div class="row"><span>Rate:</span><span>' + formatPrice(rate) + ' /hr per cleaner</span></div>',
-                    '<div class="row"><span>Staff:</span><span>' + staff + '</span></div>',
+                    '<div class="row"><span>Cleaners:</span><span>' + staff + '</span></div>',
                     '<div class="row"><span>Hours:</span><span>' + hours + '</span></div>',
+                    (equipment + detergent) > 0 ? '<div class="row"><span>Equipment &amp; materials:</span><span>' + formatPrice(equipment + detergent) + '</span></div>' : '',
                     '<div class="total-row"><span>ESTIMATED TOTAL:</span><span>' + formatPrice(total) + '</span></div>'
                 ].join('') : 'Custom quote';
 
-                if (!hasChosen) {
-                    return;
+                // A contract package named after a frequency ("Weekly") sets how often we come
+                if (isContractService && tierFrequency(tier) && flowState.schedule) {
+                    flowState.schedule.contract_frequency = tierFrequency(tier);
                 }
 
                 onChange({
                     optionId: tier ? tier.id : null,
-                    optionLabel: tier ? (tier.tier_name || 'Airbnb package') : 'Airbnb package',
-                    optionDetails: 'Staff: ' + staff + ' • Hours: ' + hours,
+                    optionLabel: tier ? (tier.tier_name || 'Package') : 'Package',
+                    optionDetails: staff + ' cleaner' + (staff !== 1 ? 's' : '') + ' × ' + hours + ' hrs',
                     price: total,
                     priceDisplay: typeof total === 'number' ? formatPrice(total) : 'Custom quote',
                     modelType: 'airbnb',
@@ -2765,66 +2876,119 @@ document.addEventListener("DOMContentLoaded", function () {
                 });
             }
 
-            var chooseAndEmit = function () { hasChosen = true; emit(); };
+            var chooseAndEmit = function () {
+                if (!hasChosen) {
+                    hasChosen = true;
+                    var radioNow = listWrap.querySelector('input[value="' + selectedId + '"]');
+                    if (radioNow) radioNow.checked = true;
+                }
+                emit();
+            };
+            var tidyField = function (input, min, max, wholeNumber) {
+                if (input.readOnly) return;
+                input.value = readNumberField(input, min, max, wholeNumber);
+                emit();
+            };
             staffInput.addEventListener('input', chooseAndEmit);
             hoursInput.addEventListener('input', chooseAndEmit);
+            staffInput.addEventListener('change', function () {
+                tidyField(staffInput, Math.max(Number(currentTier().min_staff) || 1, 1), MAX_STAFF, true);
+            });
+            hoursInput.addEventListener('change', function () {
+                tidyField(hoursInput, Math.max(Number(currentTier().min_hours) || 1, 0.5), MAX_HOURS, false);
+            });
+            applyTierLimits(true);
+            if (hasChosen) {
+                var chosenRadio = listWrap.querySelector('input[value="' + selectedId + '"]');
+                if (chosenRadio) chosenRadio.checked = true;
+            }
             emit();
         };
 
         var renderItemizedConfigurator = function (service, schema, previousSelection, onChange) {
             var items = Array.isArray(schema.items) ? schema.items : [];
             if (!items.length) {
-                flowOptionsContainer.innerHTML = "<p>Items are not configured yet.</p>";
+                flowOptionsContainer.innerHTML = "<p>Items are not set up for this service yet. Please call us for a quote.</p>";
                 onChange(null);
                 return;
             }
 
-            var qtyState = (previousSelection && previousSelection.payload && previousSelection.payload.quantities) || {};
+            var MAX_QTY = 50;
+            var qtyState = Object.assign({}, (previousSelection && previousSelection.payload && previousSelection.payload.quantities) || {});
             var threshold = normalizePriceValue(service.discount_threshold) || 0;
             var percent = normalizePriceValue(service.discount_percent) || 0;
 
-            items.forEach(function (item) {
-                var row = document.createElement("div");
-                row.style.display = "grid";
-                row.style.gridTemplateColumns = "1fr auto";
-                row.style.alignItems = "center";
-                row.style.gap = "0.75rem";
-                row.style.marginBottom = "0.5rem";
+            if (threshold > 0 && percent > 0) {
+                var offer = document.createElement("p");
+                offer.className = "flow-input-hint";
+                offer.style.margin = "0 0 0.25rem";
+                offer.textContent = "Spend over " + formatPrice(threshold) + " on this service and get " + percent + "% off.";
+                flowOptionsContainer.appendChild(offer);
+            }
 
-                var label = document.createElement("div");
-                label.innerHTML = "<strong>" + item.item_name + "</strong><span style='color:#6b7280; display:block;'>" + formatPrice(item.price || 0) + "</span>";
+            var list = document.createElement("div");
+            list.setAttribute("role", "group");
+            list.setAttribute("aria-label", "Choose how many of each");
+            items.forEach(function (item) {
+                var name = item.item_name || "Item";
+                var row = document.createElement("div");
+                row.className = "flow-qty-row";
+
+                var label = document.createElement("label");
+                var inputId = "flow-qty-" + service.id + "-" + item.id;
+                label.setAttribute("for", inputId);
+                label.style.textTransform = "none";
+                label.style.letterSpacing = "normal";
+                var nameEl = document.createElement("span");
+                nameEl.className = "flow-qty-row__name";
+                nameEl.textContent = name;
+                var priceEl = document.createElement("span");
+                priceEl.className = "flow-qty-row__price";
+                priceEl.textContent = formatPrice(normalizePriceValue(item.price) || 0) + " each";
+                label.appendChild(nameEl);
+                label.appendChild(priceEl);
 
                 var controls = document.createElement("div");
-                controls.style.display = "inline-flex";
-                controls.style.alignItems = "center";
-                controls.style.gap = "0.5rem";
+                controls.className = "flow-stepper";
 
                 var minus = document.createElement("button");
                 minus.type = "button";
-                minus.textContent = "–";
-                minus.className = "btn btn-sm";
+                minus.textContent = "−";
+                minus.className = "stepper-btn";
+                minus.setAttribute("aria-label", "Remove one " + name);
                 var qty = document.createElement("input");
                 qty.type = "number";
+                qty.id = inputId;
                 qty.min = 0;
+                qty.max = MAX_QTY;
                 qty.step = 1;
-                qty.value = qtyState[item.id] || 0;
-                qty.style.width = "70px";
+                qty.inputMode = "numeric";
+                qty.value = Number(qtyState[item.id]) || 0;
                 var plus = document.createElement("button");
                 plus.type = "button";
                 plus.textContent = "+";
-                plus.className = "btn btn-sm";
+                plus.className = "stepper-btn";
+                plus.setAttribute("aria-label", "Add one " + name);
 
+                var clampQty = function (value) {
+                    var n = Math.floor(Number(value));
+                    if (!Number.isFinite(n) || n < 0) return 0;
+                    return Math.min(n, MAX_QTY);
+                };
                 minus.addEventListener("click", function () {
-                    var next = Math.max(0, Number(qty.value) - 1);
-                    qty.value = next;
+                    qty.value = Math.max(0, clampQty(qty.value) - 1);
                     recalc();
                 });
                 plus.addEventListener("click", function () {
-                    qty.value = Number(qty.value) + 1;
+                    qty.value = Math.min(MAX_QTY, clampQty(qty.value) + 1);
                     recalc();
                 });
                 qty.addEventListener("input", function () {
-                    if (Number(qty.value) < 0) qty.value = 0;
+                    if (qty.value !== "" && String(clampQty(qty.value)) !== qty.value) qty.value = clampQty(qty.value);
+                    recalc();
+                });
+                qty.addEventListener("change", function () {
+                    qty.value = clampQty(qty.value);
                     recalc();
                 });
 
@@ -2837,10 +3001,11 @@ document.addEventListener("DOMContentLoaded", function () {
                 row.querySelectorAll("input,button").forEach(function (el) {
                     el.setAttribute("data-item-id", item.id);
                     el.setAttribute("data-item-price", item.price || 0);
-                    el.setAttribute("data-item-name", item.item_name || "Item");
+                    el.setAttribute("data-item-name", name);
                 });
-                flowOptionsContainer.appendChild(row);
+                list.appendChild(row);
             });
+            flowOptionsContainer.appendChild(list);
 
             var badge = document.createElement("div");
             badge.style.display = "none";
@@ -2850,22 +3015,29 @@ document.addEventListener("DOMContentLoaded", function () {
             badge.style.color = "#166534";
             badge.style.border = "1px solid #bbf7d0";
             badge.style.borderRadius = "0.5rem";
+            badge.setAttribute("aria-live", "polite");
             flowOptionsContainer.appendChild(badge);
 
             function recalc() {
                 var subtotal = 0;
                 var detailLines = [];
                 flowOptionsContainer.querySelectorAll('input[data-item-id]').forEach(function (input) {
-                    var qty = Number(input.value) || 0;
+                    var qty = Math.max(Math.floor(Number(input.value)) || 0, 0);
                     var price = Number(input.getAttribute("data-item-price")) || 0;
                     var itemId = input.getAttribute("data-item-id");
                     var itemName = input.getAttribute("data-item-name") || "Item";
                     if (qty > 0) {
-                        detailLines.push(qty + " × " + itemName);
+                        // Same wording as the label the server stores ("Sofa (x2)")
+                        detailLines.push(itemName + " (x" + qty + ")");
                         subtotal += qty * price;
                     }
-                    qtyState[itemId] = qty;
+                    if (qty > 0) {
+                        qtyState[itemId] = qty;
+                    } else {
+                        delete qtyState[itemId];
+                    }
                 });
+                subtotal = roundMoney(subtotal);
 
                 if (subtotal <= 0) {
                     badge.style.display = "none";
@@ -2879,7 +3051,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 }
                 var total = roundMoney(subtotal - discountAmount);
                 if (discountAmount > 0) {
-                    badge.innerHTML = "✓ Bulk Discount Applied: <span style='text-decoration:line-through; opacity:0.7; margin:0 0.5rem;'>" + formatPrice(subtotal) + "</span> → <strong>" + formatPrice(total) + "</strong> <span style='color:#15803d;'>(-" + formatPrice(discountAmount) + ")</span>";
+                    badge.innerHTML = percent + "% discount applied: <span style='text-decoration:line-through; opacity:0.7; margin:0 0.5rem;'>" + formatPrice(subtotal) + "</span> <strong>" + formatPrice(total) + "</strong> <span style='color:#15803d;'>(you save " + formatPrice(discountAmount) + ")</span>";
                     badge.style.display = "block";
                 } else {
                     badge.textContent = "";
@@ -2888,14 +3060,14 @@ document.addEventListener("DOMContentLoaded", function () {
 
                 var payload = {
                     optionId: null,
-                    optionLabel: "Custom selection",
-                    optionDetails: detailLines.join(", ") + (discountAmount > 0 ? " • " + percent + "% off" : ""),
+                    optionLabel: detailLines.join(", "),
+                    optionDetails: discountAmount > 0 ? percent + "% off (was " + formatPrice(subtotal) + ")" : "",
                     price: total,
-                    priceDisplay: discountAmount > 0 ? formatPrice(subtotal) + " → " + formatPrice(total) : formatPrice(total),
+                    priceDisplay: formatPrice(total),
                     modelType: "itemized",
                     payload: {
                         type: "itemized",
-                        quantities: qtyState,
+                        quantities: Object.assign({}, qtyState),
                         subtotal: subtotal,
                         discount_threshold: threshold,
                         discount_percent: percent,
@@ -2910,7 +3082,24 @@ document.addEventListener("DOMContentLoaded", function () {
         };
 
         var setActiveStep = function (stepNumber) {
+            var stepChanged = activeStep !== stepNumber;
             activeStep = stepNumber;
+            if (stepChanged && serviceModal && serviceModal.classList.contains("is-open")) {
+                // Move keyboard and screen-reader focus to the new step's heading, and show its top
+                window.setTimeout(function () {
+                    var section = serviceModal.querySelector('[data-flow-step="' + stepNumber + '"]');
+                    var heading = section ? section.querySelector(".flow-step__header h3") : null;
+                    if (heading) {
+                        heading.setAttribute("tabindex", "-1");
+                        try { heading.focus({ preventScroll: true }); } catch (e) { heading.focus(); }
+                    }
+                    var scroller = serviceModal.querySelector(".modal__content");
+                    if (scroller && section && typeof scroller.scrollTo === "function") {
+                        var top = section.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 16;
+                        if (top < scroller.scrollTop) scroller.scrollTo({ top: Math.max(0, top) });
+                    }
+                }, 0);
+            }
             // Always hide the domestic configurator when switching to a numbered step
             var domesticEl = document.getElementById("flow-domestic-step");
             if (domesticEl) {
@@ -2936,14 +3125,15 @@ document.addEventListener("DOMContentLoaded", function () {
             if (flowNameInput) flowNameInput.value = flowState.customer.name || "";
             if (flowEmailInput) flowEmailInput.value = flowState.customer.email || "";
             if (flowPhoneInput) flowPhoneInput.value = flowState.customer.phone || "";
-            // Pre-fill location with stored postcode/area if location is empty
-            var locationValue = flowState.customer.location || flowState.customer.postcode || getStoredPostcode() || "";
-            if (!flowState.customer.location && locationValue) {
-                flowState.customer.location = locationValue;
+            var hydratedPostcode = flowState.customer.postcode || getStoredPostcode() || "";
+            var locationValue = flowState.customer.location || "";
+            if (askForPostcode && locationValue && normalizePostcodeValue(locationValue) === normalizePostcodeValue(hydratedPostcode)) {
+                // Older sessions copied the postcode into the street field; ask for the street instead
+                locationValue = "";
+                flowState.customer.location = "";
                 persistFlowState();
             }
             if (flowLocationInput) flowLocationInput.value = locationValue;
-            var hydratedPostcode = flowState.customer.postcode || getStoredPostcode() || "";
             if (!flowState.customer.postcode && hydratedPostcode) {
                 flowState.customer.postcode = hydratedPostcode;
                 persistFlowState();
@@ -2969,9 +3159,10 @@ document.addEventListener("DOMContentLoaded", function () {
             flowServiceIndex.textContent = currentServiceIndex + 1;
             flowServiceCount.textContent = serviceQueue.length;
             flowServiceName.textContent = service.name;
+            serviceModal.setAttribute("data-current-service-id", String(service.id));
             var descriptionHtml = formatDescription(service.description || "");
             flowServiceDescription.innerHTML = descriptionHtml
-                ? '<details class="flow-description-panel"><summary>ℹ️ See What\'s Included in this Service</summary><div class="flow-description__content">' + descriptionHtml + "</div></details>"
+                ? '<details class="flow-description-panel"><summary>See what\'s included in this service</summary><div class="flow-description__content">' + descriptionHtml + "</div></details>"
                 : "";
             if (autoExpandDescription) {
                 var detailsEl = flowServiceDescription.querySelector("details");
@@ -2989,8 +3180,8 @@ document.addEventListener("DOMContentLoaded", function () {
                 if (!flowSurveyButton) {
                     flowSurveyButton = document.createElement("button");
                     flowSurveyButton.type = "button";
-                    flowSurveyButton.className = "button button--danger";
-                    flowSurveyButton.textContent = "Request Survey";
+                    flowSurveyButton.className = "button button--primary";
+                    flowSurveyButton.textContent = "Request a survey";
                     flowSurveyButton.style.display = "none";
                     flowNextButton.parentNode.insertBefore(flowSurveyButton, flowNextButton.nextSibling);
                 }
@@ -3019,15 +3210,15 @@ document.addEventListener("DOMContentLoaded", function () {
 
             var setPriceDisplay = function (selection) {
                 if (!flowPriceDisplay) return;
-                if (selection && selection.priceDisplay) {
-                    flowPriceDisplay.textContent = selection.priceDisplay;
-                    return;
-                }
                 if (selection && typeof selection.price === "number") {
-                    flowPriceDisplay.textContent = formatPrice(selection.price);
+                    flowPriceDisplay.textContent = "This service: " + formatPrice(selection.price);
                     return;
                 }
-                flowPriceDisplay.textContent = "Select an option to see pricing.";
+                if (selection && selection.priceDisplay) {
+                    flowPriceDisplay.textContent = "This service: " + selection.priceDisplay;
+                    return;
+                }
+                flowPriceDisplay.textContent = "Choose an option above to see your price.";
             };
 
             var handleSelectionChange = function (selection) {
@@ -3086,7 +3277,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     readOnlyBanner = document.createElement("div");
                     readOnlyBanner.id = "flow-readonly-banner";
                     readOnlyBanner.className = "flow-readonly-banner";
-                    readOnlyBanner.innerHTML = '<p>📍 <strong>Want to book this service?</strong> Enter your postcode to check availability and proceed with booking.</p><button type="button" class="button button--primary" id="flow-readonly-book-btn">Enter Postcode to Book</button>';
+                    readOnlyBanner.innerHTML = '<p><strong>Want to book this service?</strong> Enter your postcode to check availability and proceed with booking.</p><button type="button" class="button button--primary" id="flow-readonly-book-btn">Enter Postcode to Book</button>';
                     var stepContent = serviceModal.querySelector("[data-flow-step='1']");
                     if (stepContent) {
                         stepContent.insertBefore(readOnlyBanner, stepContent.firstChild);
@@ -3133,23 +3324,16 @@ document.addEventListener("DOMContentLoaded", function () {
                 var bookable = orderedSels.filter(function (s) { return !s.isDomestic; });
                 var hasDomesticPlan = Boolean(flowState.domesticPlan || flowState.domesticConfig);
                 if (!bookable.length && !hasDomesticPlan) {
-                    if (flowChoicePrompt) {
-                        flowChoicePrompt.style.display = 'none';
-                    }
-                    if (flowOptionsContainer) {
-                        var warn = document.createElement('p');
-                        warn.style.cssText = 'color:#b91c1c;text-align:center;padding:1rem;font-weight:600;';
-                        warn.textContent = 'Please select at least one service before continuing.';
-                        flowOptionsContainer.innerHTML = '';
-                        flowOptionsContainer.appendChild(warn);
-                    }
-                    // Go back to the first service in the queue
+                    // Nothing chosen after the last service: go round to the first one and say why
                     currentServiceIndex = 0;
                     renderServiceStep();
+                    if (flowPriceDisplay) {
+                        flowPriceDisplay.textContent = "You haven't chosen a service yet. Pick an option below, or close this window if you only wanted to look.";
+                    }
                     return;
                 }
-                setActiveStep(2);
-                renderSummary();
+                // Something is already in the basket: offer to add more or review, rather than jumping ahead
+                showChoicePrompt();
             }
         };
 
@@ -3170,29 +3354,51 @@ document.addEventListener("DOMContentLoaded", function () {
                 if (selections.length) {
                     var heading = document.createElement("p");
                     heading.className = "flow-choice-prompt__heading";
-                    heading.innerHTML = "<strong>\u2705 Your selections so far:</strong>";
+                    heading.innerHTML = "<strong>Added to your booking:</strong>";
                     flowChoiceSelected.appendChild(heading);
                     var ul = document.createElement("ul");
                     ul.className = "flow-choice-prompt__list";
                     selections.forEach(function (sel) {
                         var li = document.createElement("li");
-                        li.innerHTML = "<strong>" + sel.serviceName + "</strong> \u2013 " + sel.optionLabel + " <span style=\"color:var(--primary-color);font-weight:600;\">(" + (sel.priceDisplay || formatPrice(sel.price)) + ")</span>";
+                        li.innerHTML = "<strong>" + escapeHtml(sel.serviceName) + "</strong> \u2013 " + escapeHtml(sel.optionLabel || "") + " <span style=\"color:var(--primary-color);font-weight:600;\">(" + escapeHtml(sel.priceDisplay || formatPrice(sel.price)) + ")</span>";
                         ul.appendChild(li);
                     });
                     flowChoiceSelected.appendChild(ul);
+                }
+
+                // Let the customer jump straight to any other service instead of paging through them all
+                var chosenIds = {};
+                selections.forEach(function (sel) { chosenIds[String(sel.serviceId)] = true; });
+                var others = SERVICE_CATALOG.filter(function (s) { return !chosenIds[String(s.id)]; });
+                if (others.length) {
+                    var jump = document.createElement("div");
+                    jump.className = "flow-jump";
+                    var jumpTitle = document.createElement("p");
+                    jumpTitle.className = "flow-jump__title";
+                    jumpTitle.id = "flow-jump-title";
+                    jumpTitle.textContent = "Add another service:";
+                    jump.appendChild(jumpTitle);
+                    var list = document.createElement("ul");
+                    list.className = "flow-jump__list";
+                    list.setAttribute("aria-labelledby", "flow-jump-title");
+                    others.forEach(function (s) {
+                        var item = document.createElement("li");
+                        var btn = document.createElement("button");
+                        btn.type = "button";
+                        btn.className = "flow-jump__btn";
+                        btn.setAttribute("data-flow-jump", s.id);
+                        btn.innerHTML = '<span>' + escapeHtml(s.name) + '</span>' + (s.price_label ? '<span class="flow-jump__price">' + escapeHtml(s.price_label) + '</span>' : '');
+                        item.appendChild(btn);
+                        list.appendChild(item);
+                    });
+                    jump.appendChild(list);
+                    flowChoiceSelected.appendChild(jump);
                 }
             }
 
             // Set contextual question text
             if (flowChoiceQuestion) {
-                flowChoiceQuestion.textContent = "Would you like to add more services or continue to review & schedule?";
-            }
-
-            // If there's no domestic plan and this is the last service, skip prompt
-            if (!hasDomestic && currentServiceIndex >= serviceQueue.length - 1) {
-                setActiveStep(2);
-                renderSummary();
-                return;
+                flowChoiceQuestion.textContent = "Ready to choose a date, or would you like to add something else?";
             }
 
             // Show the prompt, hide step 1 content
@@ -3204,6 +3410,9 @@ document.addEventListener("DOMContentLoaded", function () {
             // Also hide the step header when in prompt mode
             var step1Header = serviceModal.querySelector('[data-flow-step="1"] .flow-step__header');
             if (step1Header) step1Header.style.display = "none";
+            if (flowChoiceContinue) {
+                try { flowChoiceContinue.focus({ preventScroll: true }); } catch (e) { flowChoiceContinue.focus(); }
+            }
         };
 
         var hideChoicePrompt = function () {
@@ -3545,20 +3754,17 @@ document.addEventListener("DOMContentLoaded", function () {
             serviceQueue = buildServiceQueue(serviceId);
             if (!serviceQueue.length) return; // catalog not loaded yet — applyCatalogUpdate will retry
 
-            // Clear stale selections from other services so a one-time service
-            // never inherits contract form state from a previous contract service session.
-            if (serviceId) {
-                Object.keys(flowState.selections || {}).forEach(function (key) {
-                    if (String(key) !== String(serviceId)) {
-                        delete flowState.selections[key];
-                    }
-                });
-                // Also reset contract fields so they don't bleed over
+            // Keep the customer's basket when they open another service (the mini-cart lets them remove
+            // items). Contract answers only carry over while a contract service is still in the basket;
+            // a frequency chosen on a plan page ("Book This Plan") is kept.
+            if (serviceId && !hasContractSelections()) {
+                var openingService = SERVICE_CATALOG.find(function (s) { return String(s.id) === String(serviceId); });
+                var openingContract = Boolean(openingService && (openingService.service_category || "") === "contract");
                 if (flowState.contract) {
                     flowState.contract.signer_name = '';
                     flowState.contract.agreed = false;
                 }
-                if (flowState.schedule) {
+                if (flowState.schedule && !openingContract) {
                     flowState.schedule.contract_frequency = '';
                 }
                 persistFlowState();
@@ -3568,6 +3774,13 @@ document.addEventListener("DOMContentLoaded", function () {
             flowReadOnlyMode = Boolean(readOnly);
             updateMiniCart();
             hydrateContactFields();
+            var alreadyOpen = serviceModal.classList.contains("is-open");
+            if (!alreadyOpen) {
+                lastFocusBeforeFlow = document.activeElement;
+                if (!(history.state && history.state.serviceFlow)) {
+                    try { history.pushState({ serviceFlow: true }, ""); } catch (e) { /* ignore */ }
+                }
+            }
             serviceModal.classList.add("is-open");
             serviceModal.setAttribute("aria-hidden", "false");
             document.body.style.overflow = "hidden";
@@ -3584,11 +3797,20 @@ document.addEventListener("DOMContentLoaded", function () {
             }
         };
 
-        var closeServiceModal = function () {
+        var closeServiceModal = function (fromHistory) {
+            var wasOpen = serviceModal.classList.contains("is-open");
             serviceModal.classList.remove("is-open");
             serviceModal.setAttribute("aria-hidden", "true");
             document.body.style.overflow = "";
             flowReadOnlyMode = false; // Reset read-only mode when closing
+            // Drop the history entry added when the window opened, so Back then leaves the page as expected
+            if (wasOpen && fromHistory !== true && history.state && history.state.serviceFlow) {
+                ignoreNextPopstate = true;
+                history.back();
+            }
+            if (wasOpen && lastFocusBeforeFlow && document.contains(lastFocusBeforeFlow)) {
+                try { lastFocusBeforeFlow.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+            }
         };
 
         var openPostcodeModal = function (serviceId, autoExpandDetails) {
@@ -3842,8 +4064,22 @@ document.addEventListener("DOMContentLoaded", function () {
         if (flowChoiceBrowse) {
             flowChoiceBrowse.addEventListener("click", function () {
                 hideChoicePrompt();
-                // Advance to the next service in the queue (not back to 0)
-                currentServiceIndex = Math.min(currentServiceIndex + 1, serviceQueue.length - 1);
+                // Advance to the next service in the queue, going round to the start after the last one
+                currentServiceIndex = serviceQueue.length ? (currentServiceIndex + 1) % serviceQueue.length : 0;
+                setActiveStep(1);
+                renderServiceStep();
+            });
+        }
+
+        if (flowChoicePrompt) {
+            flowChoicePrompt.addEventListener("click", function (event) {
+                var jumpBtn = event.target.closest("[data-flow-jump]");
+                if (!jumpBtn) return;
+                var targetId = jumpBtn.getAttribute("data-flow-jump");
+                var queueIndex = serviceQueue.findIndex(function (id) { return String(id) === String(targetId); });
+                if (queueIndex < 0) return;
+                hideChoicePrompt();
+                currentServiceIndex = queueIndex;
                 setActiveStep(1);
                 renderServiceStep();
             });
@@ -3863,9 +4099,9 @@ document.addEventListener("DOMContentLoaded", function () {
                 if (!activeService) {
                     return;
                 }
+                // Skipping must never add the service: don't re-render it (its configurator could re-emit a default)
                 delete flowState.selections[activeService.id];
                 persistFlowState();
-                renderServiceStep();
                 updateMiniCart();
                 goToNextService();
             });
@@ -3936,11 +4172,11 @@ document.addEventListener("DOMContentLoaded", function () {
             var _clearErrFields = [flowNameInput, flowEmailInput, flowPhoneInput, flowLocationInput, flowPostcodeInput,
                 document.getElementById("flow-date"), document.getElementById("flow-time"),
                 document.getElementById("flow-contract-frequency"), document.getElementById("flow-contract-day")];
+            // Cleared once the customer changes the value (not on focus: we focus the first error for them)
             _clearErrFields.forEach(function(el) {
                 if (!el) return;
-                el.addEventListener("input", function() { el.classList.remove("field-error"); el.removeAttribute("aria-invalid"); });
-                el.addEventListener("change", function() { el.classList.remove("field-error"); el.removeAttribute("aria-invalid"); });
-                el.addEventListener("focus", function() { el.classList.remove("field-error"); el.removeAttribute("aria-invalid"); });
+                el.addEventListener("input", function() { clearFlowFieldError(el); });
+                el.addEventListener("change", function() { clearFlowFieldError(el); });
             });
         })();
 
@@ -3953,9 +4189,7 @@ document.addEventListener("DOMContentLoaded", function () {
             flowSummaryPostcodeInput.addEventListener("input", function () {
                 var value = this.value || "";
                 flowState.customer.postcode = value;
-                if (askForPostcode) {
-                    flowState.customer.location = value;
-                }
+                if (flowPostcodeInput) flowPostcodeInput.value = value;
 
                 var normalized = normalizePostcodeValue(value);
                 var snapshot = normalizePostcodeValue(flowState.travelPostcodeSnapshot || "");
@@ -4112,6 +4346,52 @@ document.addEventListener("DOMContentLoaded", function () {
             });
         }
 
+        // Put the submit button back (with the right "Pay £X now" / "Submit" label) after a failed attempt
+        var releaseSubmitButton = function () {
+            submissionPending = false;
+            if (flowSubmitButton) {
+                flowSubmitButton.disabled = false;
+                flowSubmitButton.textContent = defaultSubmitLabel;
+            }
+            setSubmitButtonLabel(Boolean(lastSummaryTotals && lastSummaryTotals.hasSurvey));
+        };
+
+        // Inline, per-field error messages tied to the input (aria-describedby) so screen readers announce them
+        var clearFlowFieldError = function (el) {
+            if (!el) return;
+            el.classList.remove("field-error");
+            el.removeAttribute("aria-invalid");
+            var msg = document.getElementById(el.id + "-error");
+            if (msg) msg.remove();
+            var described = (el.getAttribute("aria-describedby") || "").split(/\s+/).filter(function (t) { return t && t !== el.id + "-error"; });
+            if (described.length) el.setAttribute("aria-describedby", described.join(" "));
+            else el.removeAttribute("aria-describedby");
+        };
+
+        var clearFlowFieldErrors = function () {
+            ["flow-name", "flow-email", "flow-phone", "flow-location", "flow-date", "flow-time", "flow-postcode", "flow-contract-frequency", "flow-contract-day"].forEach(function (id) {
+                clearFlowFieldError(document.getElementById(id));
+            });
+        };
+
+        var showFlowFieldError = function (id, message) {
+            var el = document.getElementById(id);
+            if (!el) return null;
+            clearFlowFieldError(el);
+            el.classList.add("field-error");
+            el.setAttribute("aria-invalid", "true");
+            var msg = document.createElement("small");
+            msg.className = "field-error-msg";
+            msg.id = id + "-error";
+            msg.textContent = message;
+            el.insertAdjacentElement("afterend", msg);
+            var described = (el.getAttribute("aria-describedby") || "").split(/\s+/).filter(Boolean);
+            described.unshift(msg.id);
+            el.setAttribute("aria-describedby", described.join(" "));
+            // A read-only field (postcode) can't be fixed here: point at the Back button instead
+            return el.readOnly ? (flowScheduleBackButton || el) : el;
+        };
+
         serviceFlowForm.addEventListener("submit", async function (event) {
             event.preventDefault();
             console.log("Form submit handler fired, activeStep:", activeStep, "submissionPending:", submissionPending);
@@ -4130,7 +4410,6 @@ document.addEventListener("DOMContentLoaded", function () {
             
             // Set submission lock and disable button IMMEDIATELY
             submissionPending = true;
-            var originalLabel = defaultSubmitLabel;
             if (flowSubmitButton) {
                 flowSubmitButton.disabled = true;
                 flowSubmitButton.textContent = "Submitting...";
@@ -4172,54 +4451,59 @@ document.addEventListener("DOMContentLoaded", function () {
                                 flowFeedback.textContent = err.message || "Unable to calculate travel.";
                                 flowFeedback.classList.add("is-error");
                             }
-                            if (flowSubmitButton) {
-                                flowSubmitButton.disabled = false;
-                                flowSubmitButton.textContent = originalLabel;
-                            }
-                            submissionPending = false;
+                            releaseSubmitButton();
                             return;
                         }
                     }
                 }
 
-                // Clear previous field-level error highlights
-                var _errFields = ["flow-name","flow-email","flow-phone","flow-location","flow-date","flow-time","flow-postcode","flow-contract-frequency","flow-contract-day"];
-                _errFields.forEach(function(id) {
-                    var el = document.getElementById(id);
-                    if (el && !el.readOnly) { el.classList.remove("field-error"); el.removeAttribute("aria-invalid"); }
-                });
+                // Clear previous field-level errors
+                clearFlowFieldErrors();
 
                 var errors = [];
                 function _fieldErr(id, msg) {
-                    errors.push(msg);
-                    var el = document.getElementById(id);
-                    // Never highlight readonly fields — user cannot fix them
-                    if (el && !el.readOnly) { el.classList.add("field-error"); el.setAttribute("aria-invalid", "true"); }
+                    errors.push({ id: id, msg: msg });
                 }
 
+                if (flowDateInput) flowState.schedule.preferred_date = flowDateInput.value || "";
+                if (flowTimeInput) flowState.schedule.preferred_time = flowTimeInput.value || "";
+                if (flowContractFrequencyInput && hasContractSelections()) flowState.schedule.contract_frequency = flowContractFrequencyInput.value || "";
+
+                var phoneDigits = (flowState.customer.phone || "").replace(/[^0-9]/g, "");
                 if (!flowState.customer.name) _fieldErr("flow-name", "Please enter your full name.");
-                if (!flowState.customer.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(flowState.customer.email)) _fieldErr("flow-email", "Enter a valid email address.");
-                if (!flowState.customer.phone || flowState.customer.phone.replace(/[^0-9]/g, "").length < 10) _fieldErr("flow-phone", "Enter a valid phone number (at least 10 digits).");
-                if (!askForPostcode && !flowState.customer.location) _fieldErr("flow-location", "Add your address or location.");
-                if (askForPostcode && !flowState.customer.postcode) _fieldErr("flow-postcode", "Please add your postcode or address.");
-                if (!flowState.schedule.preferred_date) _fieldErr("flow-date", "Choose a preferred date.");
-                if (!flowState.schedule.preferred_time) _fieldErr("flow-time", "Choose a preferred time slot.");
-                if (hasContractSelections() && !flowState.schedule.contract_frequency) _fieldErr("flow-contract-frequency", "Choose how often you'd like the service.");
-                if (hasContractSelections() && !flowState.contract.service_day) _fieldErr("flow-contract-day", "Choose your preferred service day.");
+                if (!flowState.customer.email) _fieldErr("flow-email", "Please enter your email address.");
+                else if (!/^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$/.test(flowState.customer.email)) _fieldErr("flow-email", "Please check your email address, for example name@example.com.");
+                if (!phoneDigits) _fieldErr("flow-phone", "Please enter a phone number so we can reach you.");
+                else if (phoneDigits.length < 10 || phoneDigits.length > 15) _fieldErr("flow-phone", "Please check your phone number, for example 07700 900123.");
+                if (!flowState.customer.location) _fieldErr("flow-location", askForPostcode ? "Please enter your house number and street." : "Please enter the address where we'll be cleaning.");
+                if (askForPostcode && !flowState.customer.postcode) _fieldErr("flow-postcode", "Please go Back to Summary and add your postcode.");
+                var earliestDate = flowDateInput && flowDateInput.min ? flowDateInput.min : "";
+                var latestDate = flowDateInput && flowDateInput.max ? flowDateInput.max : "";
+                if (!flowState.schedule.preferred_date) _fieldErr("flow-date", "Please choose a date.");
+                else if (!/^\d{4}-\d{2}-\d{2}$/.test(flowState.schedule.preferred_date)) _fieldErr("flow-date", "Please choose a date from the calendar.");
+                else if (earliestDate && flowState.schedule.preferred_date < earliestDate) _fieldErr("flow-date", "That date has passed or is today. Please choose a date from tomorrow onwards.");
+                else if (latestDate && flowState.schedule.preferred_date > latestDate) _fieldErr("flow-date", "Please choose a date within the next 12 months.");
+                if (!flowState.schedule.preferred_time) _fieldErr("flow-time", "Please choose an arrival time.");
+                if (hasContractSelections() && !flowState.schedule.contract_frequency) _fieldErr("flow-contract-frequency", "Please choose how often you'd like us to come.");
+                if (hasContractSelections() && !flowState.contract.service_day) _fieldErr("flow-contract-day", "Please choose your preferred day.");
 
                 flowFeedback.classList.remove("is-error", "is-success");
 
                 if (errors.length) {
-                    flowFeedback.innerHTML = errors.map(function(e) { return "• " + e; }).join("<br>");
+                    flowFeedback.textContent = errors.length === 1
+                        ? "Please fix the highlighted field."
+                        : "Please fix the " + errors.length + " highlighted fields.";
                     flowFeedback.classList.add("is-error");
-                    // Scroll to first highlighted field
-                    var firstErrEl = document.querySelector(".field-error");
-                    if (firstErrEl) firstErrEl.scrollIntoView({ behavior: "smooth", block: "center" });
-                    if (flowSubmitButton) {
-                        flowSubmitButton.disabled = false;
-                        flowSubmitButton.textContent = originalLabel;
+                    var firstErrEl = null;
+                    errors.forEach(function (err) {
+                        var el = showFlowFieldError(err.id, err.msg);
+                        if (el && !firstErrEl) firstErrEl = el;
+                    });
+                    if (firstErrEl) {
+                        firstErrEl.scrollIntoView({ behavior: "smooth", block: "center" });
+                        try { firstErrEl.focus({ preventScroll: true }); } catch (e) { firstErrEl.focus(); }
                     }
-                    submissionPending = false;
+                    releaseSubmitButton();
                     return;
                 }
 
@@ -4228,8 +4512,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     var contractResult = await window.openContractModal();
                     if (!contractResult) {
                         // User cancelled
-                        if (flowSubmitButton) { flowSubmitButton.disabled = false; flowSubmitButton.textContent = originalLabel; }
-                        submissionPending = false;
+                        releaseSubmitButton();
                         return;
                     }
                     flowState.contract.signer_name = contractResult.signer_name || '';
@@ -4249,11 +4532,7 @@ document.addEventListener("DOMContentLoaded", function () {
                         ? "Your domestic cleaning plan is managed separately. Please use the domestic booking section."
                         : "Please select at least one service option.";
                     flowFeedback.classList.add("is-error");
-                    if (flowSubmitButton) {
-                        flowSubmitButton.disabled = false;
-                        flowSubmitButton.textContent = originalLabel;
-                    }
-                    submissionPending = false;
+                    releaseSubmitButton();
                     return;
                 }
 
@@ -4335,47 +4614,43 @@ document.addEventListener("DOMContentLoaded", function () {
                         return;
                     }
 
-                    var refId = data.reference || data.ref_id || data.service_request_id || data.request_id || null;
-                    var serviceName = encodeURIComponent(data.service_name || '');
-                    var customerName = encodeURIComponent(data.name || '');
-                    // Capture booking details BEFORE resetFlow() clears flowState
-                    var _bookingDate = flowState.schedule.preferred_date || '';
-                    var _bookingTime = flowState.schedule.preferred_time || '';
-                    var _bookingTotal = (lastSummaryTotals && typeof lastSummaryTotals.serviceTotal === 'number' && !lastSummaryTotals.hasSurvey && !lastSummaryTotals.hasCustom)
-                        ? lastSummaryTotals.serviceTotal : null;
-                    flowFeedback.textContent = "Request received! Redirecting…";
+                    var refId = data.reference || data.ref_id || null;
+                    flowFeedback.textContent = "Request received. Taking you to your confirmation...";
                     flowFeedback.classList.add("is-success");
                     sendAnalyticsEvent("request_submission", { form: "service-flow", request_id: data.request_id });
                     window.__domesticPlanContext = null;
                     resetFlow();
-                    submissionPending = false;
+                    // Keep the button locked: the page is about to change and a second click must not resubmit
+                    submissionPending = true;
+                    if (flowSubmitButton) { flowSubmitButton.disabled = true; flowSubmitButton.textContent = "Request sent"; }
+                    // The confirmation page loads the booking from the server (signed link), so it always
+                    // shows what was actually saved rather than figures carried in the URL.
                     var _params = [];
                     if (refId) _params.push("ref=" + encodeURIComponent(refId));
-                    if (customerName) _params.push("name=" + customerName);
-                    if (serviceName) _params.push("service=" + serviceName);
-                    if (_bookingDate) _params.push("date=" + encodeURIComponent(_bookingDate));
-                    if (_bookingTime) _params.push("time=" + encodeURIComponent(_bookingTime));
-                    if (_bookingTotal !== null) _params.push("total=" + encodeURIComponent(_bookingTotal.toFixed(2)));
+                    if (refId && data.confirmation_token) _params.push("token=" + encodeURIComponent(data.confirmation_token));
                     var confirmUrl = "/booking/confirmation" + (_params.length ? "?" + _params.join("&") : "");
-                    window.setTimeout(function() { window.location.href = confirmUrl; }, 1200);
+                    window.setTimeout(function() { window.location.href = confirmUrl; }, 600);
                 } else {
-                    flowFeedback.textContent = data.error || "Unable to submit right now. Please retry.";
-                    flowFeedback.classList.add("is-error");
-                    if (flowSubmitButton) {
-                        flowSubmitButton.disabled = false;
-                        flowSubmitButton.textContent = originalLabel;
+                    if (data.code === "payment_unavailable") {
+                        // Card payments are down: nothing was charged; offer the pay-later route
+                        flowFeedback.textContent = data.error;
+                        var payLaterInput = serviceFlowForm.querySelector('input[name="flow_payment_option"][value="pay_in_person"]');
+                        if (payLaterInput) {
+                            payLaterInput.checked = true;
+                            flowState.payment_option = "pay_in_person";
+                            persistFlowState();
+                        }
+                    } else {
+                        flowFeedback.textContent = data.error || "We couldn't send your request just now. Please try again, or call us.";
                     }
-                    submissionPending = false;
+                    flowFeedback.classList.add("is-error");
+                    releaseSubmitButton();
                 }
             } catch (error) {
                 console.error("Service flow submission failed", error);
-                flowFeedback.textContent = "Unable to submit right now. Please retry.";
+                flowFeedback.textContent = "We couldn't reach our booking system. Please check your connection and try again.";
                 flowFeedback.classList.add("is-error");
-                if (flowSubmitButton) {
-                    flowSubmitButton.disabled = false;
-                    flowSubmitButton.textContent = originalLabel;
-                }
-                submissionPending = false;
+                releaseSubmitButton();
             }
         });
 
@@ -4513,6 +4788,36 @@ document.addEventListener("DOMContentLoaded", function () {
             element.addEventListener("click", function () {
                 closeServiceModal();
             });
+        });
+
+        var anotherDialogIsOpen = function () {
+            var contractModalEl = document.getElementById("contract-modal");
+            if (contractModalEl && window.getComputedStyle(contractModalEl).display !== "none") return true;
+            return Array.prototype.some.call(document.querySelectorAll(".modal.is-open"), function (m) { return m !== serviceModal; });
+        };
+
+        // Escape closes the booking window (your choices are kept for when you reopen it)
+        document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && serviceModal.classList.contains("is-open") && !anotherDialogIsOpen()) {
+                closeServiceModal();
+            }
+        });
+
+        // The browser Back button steps back through the booking instead of leaving the page
+        window.addEventListener("popstate", function () {
+            if (ignoreNextPopstate) { ignoreNextPopstate = false; return; }
+            if (!serviceModal.classList.contains("is-open") || anotherDialogIsOpen()) return;
+            if (activeStep === 3) {
+                setActiveStep(2);
+                renderSummary();
+                history.pushState({ serviceFlow: true }, "");
+            } else if (activeStep === 2) {
+                setActiveStep(1);
+                renderServiceStep();
+                history.pushState({ serviceFlow: true }, "");
+            } else {
+                closeServiceModal(true);
+            }
         });
     }
 

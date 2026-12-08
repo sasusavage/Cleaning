@@ -7071,3 +7071,202 @@ html, body, .shell {
     white-space: nowrap;
     border: 0;
 }
+
+/* ── Booking flow: states, validation and accessibility ─────────────────── */
+/* Rows toggled with the hidden attribute (contract questions) must really hide:
+   .form-row's display:flex would otherwise win over [hidden]. */
+.service-flow [hidden] {
+    display: none !important;
+}
+
+.service-flow .flow-actions .button--ghost,
+.flow-choice-prompt__actions .button--ghost {
+    background: #ffffff;
+    color: #15803d;
+    border: 2px solid #16a34a;
+}
+
+.service-flow .flow-actions .button--ghost:hover,
+.flow-choice-prompt__actions .button--ghost:hover {
+    background: #f0fdf4;
+    color: #166534;
+}
+
+.service-flow .button:disabled,
+.service-flow .button[disabled] {
+    opacity: 0.45;
+    cursor: not-allowed;
+    box-shadow: none;
+    transform: none;
+}
+
+.service-flow .button:focus-visible,
+.service-flow .flow-option:focus-within,
+.service-flow .stepper-btn:focus-visible,
+.flow-jump__btn:focus-visible,
+.flow-choice-prompt .button:focus-visible {
+    outline: 3px solid rgba(59, 126, 255, 0.55);
+    outline-offset: 2px;
+}
+
+.service-flow .form-feedback {
+    text-transform: none;
+    letter-spacing: normal;
+    line-height: 1.5;
+}
+
+.service-flow .form-feedback.is-error {
+    color: #b91c1c;
+}
+
+.service-flow .field-error-msg {
+    color: #b91c1c;
+    font-size: 0.85rem;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: normal;
+}
+
+.service-flow [tabindex="-1"]:focus {
+    outline: none;
+}
+
+.flow-choice-prompt {
+    background: #f6fdf8;
+}
+
+/* Jump straight to another service from the "add more?" prompt */
+.flow-jump {
+    margin: 0 0 1.25rem;
+}
+
+.flow-jump__title {
+    margin: 0 0 0.5rem;
+    font-weight: 600;
+    font-size: 0.95rem;
+    color: var(--text-primary);
+}
+
+.flow-jump__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 0.5rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.flow-jump__btn {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.15rem;
+    padding: 0.6rem 0.8rem;
+    border: 1px solid rgba(15, 23, 42, 0.12);
+    border-radius: 12px;
+    background: #ffffff;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.flow-jump__btn:hover {
+    border-color: #16a34a;
+    background: #f0fdf4;
+}
+
+.flow-jump__price {
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+/* Item counters (upholstery, carpets) */
+.flow-qty-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.55rem 0;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+}
+
+.flow-qty-row__name {
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.flow-qty-row__price {
+    display: block;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+}
+
+.flow-stepper {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid rgba(15, 23, 42, 0.14);
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+.flow-stepper .stepper-btn {
+    width: 40px;
+    height: 40px;
+    border: none;
+    background: #f8fafc;
+    color: var(--text-primary);
+    font-size: 1.15rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.flow-stepper .stepper-btn:hover {
+    background: rgba(34, 197, 94, 0.12);
+}
+
+.flow-stepper input {
+    width: 52px;
+    padding: 0.5rem 0.25rem;
+    border: none;
+    border-left: 1px solid rgba(15, 23, 42, 0.1);
+    border-right: 1px solid rgba(15, 23, 42, 0.1);
+    border-radius: 0;
+    background: #ffffff;
+    text-align: center;
+    font-weight: 600;
+    -moz-appearance: textfield;
+}
+
+.flow-stepper input::-webkit-outer-spin-button,
+.flow-stepper input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.flow-input-hint {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    text-transform: none;
+    letter-spacing: normal;
+    font-weight: 400;
+}
+
+.flow-input-hint.is-warning {
+    color: #b45309;
+}
+
+@media (max-width: 640px) {
+    .flow-jump__list {
+        grid-template-columns: 1fr;
+    }
+
+    .flow-stepper .stepper-btn {
+        width: 44px;
+        height: 44px;
+    }
+}

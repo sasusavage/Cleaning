@@ -412,6 +412,8 @@ REQUEST_STATUS_LABELS = {
     'draft': 'Draft'
 }
 PREBOOK_DISCOUNT_PERCENT = 10
+PAYMENT_UNAVAILABLE_MESSAGE = ("We couldn't start the card payment just now, and nothing has been charged. "
+                               "Please try again, or choose Pay After Service to send your booking without paying online.")
 PAYMENT_OPTION_PREBOOK = 'prebook_save'
 PAYMENT_OPTION_IN_PERSON = 'pay_in_person'
 STRIPE_PENDING_TO_DRAFT_MINUTES = 10
@@ -2204,7 +2206,7 @@ def update_request_email_flags(request_id, admin_sent=None, user_sent=None):
     values = []
     if admin_sent is not None:
         fields.append('email_sent_admin = %s')
-        values.append(bool(admin_sent))
+        values.append(bool(admin_sent))  # boolean column: keep Python bools (see the psycopg2 adapter)
     if user_sent is not None:
         fields.append('email_sent_user = %s')
         values.append(bool(user_sent))
@@ -4925,10 +4927,10 @@ def calculate_travel_cost(user_postcode):
     
     if is_extended_coverage and extended_price_per_minute > 0:
         # Extended coverage: charge for round-trip (2x travel time) at extended rate
-        travel_fee = round((travel_minutes * 2) * extended_price_per_minute, 2)
+        travel_fee = money_round((travel_minutes * 2) * extended_price_per_minute)
     else:
         # Normal coverage: one-way travel at standard rate
-        travel_fee = round(travel_minutes * price_per_minute, 2)
+        travel_fee = money_round(travel_minutes * price_per_minute)
     
     result = {
         'travel_fee': travel_fee,
@@ -5409,7 +5411,7 @@ def apply_service_price_summary(svc):
                 price = normalize_price_value(rate.get('standard_price'))
                 deep = normalize_price_value(rate.get('deep_clean_price'))
                 options.append({'label': rate.get('label'), 'from_price': price,
-                                'note': f"Deep clean: £{deep:.2f}" if deep is not None else ''})
+                                'note': f"With deep carpet cleaning: £{deep:.2f}" if deep is not None else ''})
         elif pricing_type in ('itemized', 'itemized_discount'):
             for item in svc.get('pricing_items') or []:
                 options.append({'label': item.get('item_name'), 'from_price': normalize_price_value(item.get('price')),
@@ -5820,7 +5822,7 @@ def resolve_service_selections(raw_selections):
             price_value = normalize_price_value(rate.get('deep_clean_price') if variant == 'deep' else rate.get('standard_price'))
             # Build detailed option label with property size and clean type
             property_label = rate.get('label') or 'Property'
-            clean_type = 'Deep Clean' if variant == 'deep' else 'Standard Clean'
+            clean_type = 'With deep carpet cleaning' if variant == 'deep' else 'Standard clean'
             detailed_label = f"{property_label} • {clean_type}"
             resolved_item.update({
                 'service_option_id': None,
@@ -5904,6 +5906,8 @@ def resolve_service_selections(raw_selections):
                     raise ValueError(f"Minimum staff for this tier is {min_staff}.")
                 if hours < min_hours:
                     raise ValueError(f"Minimum booking for this tier is {min_hours:g} hours.")
+                if staff > 20 or hours > 24:
+                    raise ValueError('For more than 20 cleaners or 24 hours, please call us for a quote.')
                 price_value = money_round((hourly_rate * staff * hours) + equipment_fee + detergent_fee)
                 detail_parts = [tier_name, f"{staff} cleaner{'s' if staff != 1 else ''} × {hours:g} hrs"]
             detailed_label = ' · '.join(part for part in detail_parts if part)
@@ -7901,8 +7905,19 @@ def prepare_service_booking(payload):
         raise ValueError('Please enter a valid email address.')
     customer_phone = sanitize_phone(customer_data.get('phone'))
     if not customer_phone:
-        raise ValueError('Please enter a phone number so we can reach you.')
+        raise ValueError('Please enter a valid phone number so we can reach you.')
     customer_address = sanitize_text(customer_data.get('address') or payload.get('address'), 255)
+    # The postcode is collected first (for coverage and travel); keep it with the street address
+    # so the team gets one complete address, without repeating it if the customer typed it too.
+    _postcode_key = _normalize_postcode_key(user_postcode)
+    _address_key = _normalize_postcode_key(customer_address or '')
+    if user_postcode and _address_key and _address_key in _postcode_key:
+        # The postcode step already holds the full address (e.g. "10 High St, SG1 1AA")
+        customer_address = sanitize_text(user_postcode, 255)
+    elif user_postcode and _postcode_key not in _address_key:
+        customer_address = sanitize_text(f"{customer_address}, {user_postcode}" if customer_address else user_postcode, 255)
+    if not customer_address:
+        raise ValueError('Please enter the address where the cleaning will take place.')
 
     preferred_date_raw = schedule_data.get('preferred_date') or payload.get('preferred_date')
     preferred_time = sanitize_text(schedule_data.get('preferred_time') or payload.get('preferred_time'), 32)
@@ -7910,6 +7925,14 @@ def prepare_service_booking(payload):
     parsed_date = parse_preferred_date(preferred_date_raw)
     if preferred_date_raw and not parsed_date:
         raise ValueError('Please choose a valid preferred date.')
+    # The page offers dates from tomorrow; allow today too so a late-evening booking in a
+    # different timezone isn't refused, but never a date that has already passed.
+    if parsed_date and parsed_date < date.today():
+        raise ValueError('That date has already passed. Please choose a date from tomorrow onwards.')
+    if parsed_date and parsed_date > date.today() + timedelta(days=366):
+        raise ValueError('Please choose a date within the next 12 months.')
+    if preferred_time and not re.fullmatch(r'([01]\d|2[0-3]):[0-5]\d', preferred_time):
+        raise ValueError('Please choose one of the listed arrival times.')
     if has_contract_service and not contract_frequency and not has_hybrid_service:
         raise ValueError('Please choose a contract frequency for contract-based services.')
 
@@ -8235,7 +8258,12 @@ def finalize_prepared_service_booking(prepared, remote_addr=None, mark_paid=Fals
     submission['payment_type'] = prepared.get('payment_type_for_db') or 'in_person'
     submission['is_paid'] = bool(mark_paid)
     submission['payment_status_label'] = resolve_payment_status_label(submission.get('payment_type'), submission.get('is_paid'))
-    submission['message'] = 'Thanks! Your survey request has been received. We will call to arrange a visit.' if prepared.get('has_survey_request') else 'Thanks! Your booking request has been received.'
+    submission['service_name'] = prepared.get('primary_service_name')
+    submission['name'] = prepared.get('customer_name')
+    if submission.get('reference'):
+        # Lets the confirmation page show this booking's stored details (and only this one's)
+        submission['confirmation_token'] = _make_confirmation_token(submission.get('reference'))
+    submission['message'] ='Thanks! Your survey request has been received. We will call to arrange a visit.' if prepared.get('has_survey_request') else 'Thanks! Your booking request has been received.'
     return submission
 
 
@@ -8427,10 +8455,11 @@ def start_stripe_checkout():
         cancel_url = (payment_settings.get('cancel_url') or '').strip()
         if not success_url or not cancel_url:
             app.logger.error(f"start_stripe_checkout - Missing Stripe URLs: success_url={success_url}, cancel_url={cancel_url}")
-            return jsonify({'error': 'Stripe payment URLs are not configured. Please contact support.'}), 500
+            return jsonify({'error': PAYMENT_UNAVAILABLE_MESSAGE, 'code': 'payment_unavailable'}), 503
 
         if not stripe_ready():
-            return jsonify({'error': 'Stripe is not configured. Set STRIPE_SECRET_KEY in environment variables.'}), 500
+            app.logger.error('start_stripe_checkout - STRIPE_SECRET_KEY is not set')
+            return jsonify({'error': PAYMENT_UNAVAILABLE_MESSAGE, 'code': 'payment_unavailable'}), 503
 
         stripe.api_key = stripe_secret_key()
         currency = (payment_settings.get('currency') or 'gbp').lower()
@@ -8538,7 +8567,7 @@ def start_stripe_checkout():
                 conn.close()
             except Exception:
                 pass
-        return jsonify({'error': 'Unable to start payment right now.'}), 500
+        return jsonify({'error': PAYMENT_UNAVAILABLE_MESSAGE, 'code': 'payment_unavailable'}), 500
 
 
 def process_completed_payment_session(session_obj):
@@ -8798,6 +8827,22 @@ def payment_callback_success():
         except Exception:
             app.logger.exception('Success callback fallback finalization failed for session %s', session_id)
 
+        # Show the customer their own booking (reference, services, total paid) when we can
+        try:
+            tx = fetch_payment_transaction_by_session(session_id)
+            if tx and tx.get('request_id'):
+                conn = get_db_connection()
+                cursor = conn.cursor(dictionary=True)
+                cursor.execute("SELECT ref_id FROM requests WHERE id = %s", (tx.get('request_id'),))
+                row = cursor.fetchone() or {}
+                cursor.close()
+                conn.close()
+                if row.get('ref_id'):
+                    return redirect(url_for('booking_confirmation', ref=row['ref_id'],
+                                            token=_make_confirmation_token(row['ref_id']), paid='1'))
+        except Exception:
+            app.logger.exception('Could not look up the booking for Stripe session %s', session_id)
+
     return redirect(url_for('booking_confirmation', paid='1'))
 
 
@@ -8815,92 +8860,186 @@ def _make_cancel_token(ref_id):
     return hmac.new(key, str(ref_id).encode(), hashlib.sha256).hexdigest()[:20]
 
 
+def _make_confirmation_token(ref_id):
+    """Token that lets the confirmation page show one booking's details (separate from the cancel token)."""
+    key = (Config.SECRET_KEY or 'fallback-secret').encode()
+    return hmac.new(key, f"confirm:{ref_id}".encode(), hashlib.sha256).hexdigest()[:24]
+
+
+def _format_arrival_window(time_value):
+    """'09:00' -> '9:00 AM – 10:00 AM' (the slot the customer picked)."""
+    try:
+        start = datetime.strptime(str(time_value), '%H:%M')
+    except (TypeError, ValueError):
+        return str(time_value or '')
+    end = start + timedelta(hours=1)
+    return start.strftime('%I:%M %p').lstrip('0') + ' – ' + end.strftime('%I:%M %p').lstrip('0')
+
+
+def _load_booking_summary(ref_id):
+    """What the customer booked, read back from the stored request (never from the URL)."""
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute("SELECT id, ref_id, name, status, service_name, metadata FROM requests WHERE ref_id = %s LIMIT 1", (ref_id,))
+        row = cursor.fetchone()
+        if not row:
+            return None
+        cursor.execute(
+            "SELECT is_paid, payment_type, total_price, address FROM service_requests WHERE legacy_request_id = %s ORDER BY id DESC LIMIT 1",
+            (row['id'],)
+        )
+        sr = cursor.fetchone() or {}
+    finally:
+        cursor.close()
+        conn.close()
+
+    metadata = row.get('metadata') or {}
+    if isinstance(metadata, str):
+        try:
+            metadata = json.loads(metadata)
+        except ValueError:
+            metadata = {}
+    flow = (metadata or {}).get('service_flow') or {}
+    totals = flow.get('totals') or {}
+    schedule = flow.get('schedule') or {}
+    customer = flow.get('customer') or {}
+    items = []
+    for sel in flow.get('selections') or []:
+        price = normalize_price_value(sel.get('price'))
+        if sel.get('is_survey_request'):
+            price_label = 'Priced after survey'
+        elif price is None:
+            price_label = 'Quote to follow'
+        else:
+            price_label = format_currency_label(price)
+        items.append({'service_name': sel.get('service_name') or 'Service', 'detail': sel.get('option_label') or '',
+                      'price_label': price_label})
+
+    parsed_date = parse_preferred_date(schedule.get('preferred_date'))
+    is_survey = bool(totals.get('is_survey_request'))
+    has_custom = bool(totals.get('has_custom_pricing')) and not is_survey
+    travel_fee = normalize_price_value(totals.get('travel_fee'))
+    discount = normalize_price_value(totals.get('prebook_discount_amount'))
+    payable = normalize_price_value(totals.get('payable_total'))
+    return {
+        'ref': row.get('ref_id'),
+        'name': customer.get('name') or row.get('name') or '',
+        'status': row.get('status') or '',
+        'items': items,
+        'date': f"{parsed_date:%A} {parsed_date.day} {parsed_date:%B %Y}" if parsed_date else '',
+        'raw_date': schedule.get('preferred_date') or '',
+        'raw_time': schedule.get('preferred_time') or '',
+        'time': _format_arrival_window(schedule.get('preferred_time')) if schedule.get('preferred_time') else '',
+        'frequency': format_contract_frequency_label(schedule.get('contract_frequency')) if schedule.get('contract_frequency') else '',
+        'address': sr.get('address') or customer.get('address') or '',
+        'is_survey': is_survey,
+        'has_custom': has_custom,
+        'travel_fee': format_currency_label(travel_fee) if travel_fee else '',
+        'discount': format_currency_label(discount) if discount else '',
+        'total': format_currency_label(payable) if (payable is not None and not is_survey and not has_custom) else '',
+        'is_paid': bool(str_to_bool(sr.get('is_paid'))),
+        'pay_later': (sr.get('payment_type') or 'in_person') == 'in_person',
+    }
+
+
 @app.route('/booking/confirmation')
 def booking_confirmation():
     site_settings = fetch_site_settings()
     ref = sanitize_text(request.args.get('ref'), 50) or ''
-    name = sanitize_text(request.args.get('name'), 150) or ''
-    service = sanitize_text(request.args.get('service'), 255) or ''
-    paid = request.args.get('paid') == '1'
-    booking_date = sanitize_text(request.args.get('date'), 20) or ''
-    booking_time = sanitize_text(request.args.get('time'), 10) or ''
-    booking_total_raw = sanitize_text(request.args.get('total'), 20) or ''
-    # Format date for display: 2026-06-18 → 18 June 2026
-    booking_date_display = ''
-    if booking_date:
+    token = sanitize_text(request.args.get('token'), 64) or ''
+    booking = None
+    if ref and token and hmac.compare_digest(token, _make_confirmation_token(ref)):
         try:
-            from datetime import datetime as _dt
-            booking_date_display = _dt.strptime(booking_date, '%Y-%m-%d').strftime('%d %B %Y')
+            booking = _load_booking_summary(ref)
         except Exception:
-            booking_date_display = booking_date
-    # Format time: 09:00 → 9:00 AM – 10:00 AM
-    booking_time_display = ''
-    if booking_time:
-        try:
-            from datetime import datetime as _dt, timedelta as _td
-            t = _dt.strptime(booking_time, '%H:%M')
-            t_end = t + _td(hours=1)
-            booking_time_display = t.strftime('%I:%M %p').lstrip('0') + ' – ' + t_end.strftime('%I:%M %p').lstrip('0')
-        except Exception:
-            booking_time_display = booking_time
-    # Validate total is a number
-    booking_total_display = ''
-    if booking_total_raw:
-        try:
-            booking_total_display = '£{:.2f}'.format(float(booking_total_raw))
-        except Exception:
-            pass
-    # Build calendar link data (Google Calendar + .ics anchor)
+            app.logger.exception('Failed to load booking %s for the confirmation page', ref)
+    if not booking:
+        ref = ''  # never echo an unverified reference (or offer to cancel it)
+    # paid=1 comes from the card-payment return page (the webhook may still be finishing the booking)
+    paid = bool(booking and booking['is_paid']) or request.args.get('paid') == '1'
+
     gcal_url = ''
     ics_data = ''
-    if booking_date and booking_time:
+    if booking and booking['raw_date'] and booking['raw_time'] and not booking['is_survey']:
         try:
-            from datetime import datetime as _dt, timedelta as _td
             import urllib.parse as _up
-            _start = _dt.strptime(f"{booking_date} {booking_time}", "%Y-%m-%d %H:%M")
-            _end = _start + _td(hours=2)
+            _start = datetime.strptime(f"{booking['raw_date']} {booking['raw_time']}", "%Y-%m-%d %H:%M")
+            _end = _start + timedelta(hours=2)
             _fmt = "%Y%m%dT%H%M%S"
-            _event_title = f"Cleaning Service — {service}" if service else "Cleaning Service"
+            _names = ', '.join(i['service_name'] for i in booking['items'])
+            _event_title = f"Cleaning: {_names}" if _names else "Cleaning appointment"
             gcal_url = (
                 "https://calendar.google.com/calendar/render?action=TEMPLATE"
                 f"&text={_up.quote(_event_title)}"
                 f"&dates={_start.strftime(_fmt)}/{_end.strftime(_fmt)}"
-                f"&details={_up.quote('Booking ref: ' + ref + '. Done-Well Cleaning Limited.')}"
+                f"&details={_up.quote('Booking ref: ' + ref + '. Arrival window ' + booking['time'] + '. Done-Well Cleaning Limited.')}"
+                + (f"&location={_up.quote(booking['address'])}" if booking['address'] else '')
             )
             ics_data = (
-                "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\n"
+                "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Done-Well Cleaning//Booking//EN\r\nBEGIN:VEVENT\r\n"
+                f"UID:{ref}@done-wellcleaninglimited.org\r\n"
+                f"DTSTAMP:{datetime.utcnow().strftime(_fmt)}Z\r\n"
                 f"DTSTART:{_start.strftime(_fmt)}\r\nDTEND:{_end.strftime(_fmt)}\r\n"
                 f"SUMMARY:{_event_title}\r\n"
                 f"DESCRIPTION:Booking ref: {ref}\r\n"
-                "END:VEVENT\r\nEND:VCALENDAR"
+                + (f"LOCATION:{booking['address'].replace(',', chr(92) + ',')}\r\n" if booking['address'] else '')
+                + "END:VEVENT\r\nEND:VCALENDAR"
             )
         except Exception:
             pass
 
-    cancel_token = _make_cancel_token(ref) if ref else ''
+    can_cancel = bool(booking and not paid and booking['status'] not in ('cancelled', 'completed'))
     return render_template(
         'booking_confirmation.html',
         site_settings=site_settings,
         ref=ref,
-        name=name,
-        service=service,
+        booking=booking,
+        name=(booking or {}).get('name', ''),
         paid=paid,
-        booking_date=booking_date_display,
-        booking_time=booking_time_display,
-        booking_total=booking_total_display,
         gcal_url=gcal_url,
         ics_data=ics_data,
-        cancel_token=cancel_token
+        cancel_token=_make_cancel_token(ref) if can_cancel else ''
     )
 
 
-@app.route('/booking/cancel')
+def _notify_admin_of_customer_cancellation(booking):
+    """Tell the team a customer cancelled through their link (same email settings as new requests)."""
+    settings = fetch_email_settings()
+    if not settings or not int(settings.get('is_active') or 0):
+        return False
+    services = ', '.join(i['service_name'] for i in booking.get('items') or []) or 'Booking'
+    lines = [
+        f"The customer has cancelled booking {booking.get('ref')} using the link in their confirmation.",
+        '',
+        f"Customer: {booking.get('name') or '-'}",
+        f"Services: {services}",
+        f"Date: {booking.get('date') or 'Flexible'} {booking.get('time') or ''}".rstrip(),
+        f"Address: {booking.get('address') or '-'}",
+    ]
+    return send_email_via_settings(
+        subject=f"Booking cancelled by customer - {booking.get('ref')}",
+        html_body=None,
+        text_body='\n'.join(lines),
+        recipients=settings.get('admin_recipient_list'),
+        settings=settings,
+        attachments=None,
+        reply_to=settings.get('reply_to') or settings.get('sender_email'),
+        error_context='booking_cancelled_admin_notification',
+    )
+
+
+@app.route('/booking/cancel', methods=['GET', 'POST'])
 def booking_cancel():
-    ref = sanitize_text(request.args.get('ref'), 50) or ''
-    token = sanitize_text(request.args.get('token'), 50) or ''
+    # GET only shows the booking and a confirm button: link scanners in mail apps open links
+    # automatically, and must never cancel a booking by doing so.
+    source = request.form if request.method == 'POST' else request.args
+    ref = sanitize_text(source.get('ref'), 50) or ''
+    token = sanitize_text(source.get('token'), 50) or ''
     site_settings = fetch_site_settings()
     error = None
     cancelled = False
+    booking = None
 
     if not ref or not token:
         error = 'Invalid cancellation link.'
@@ -8908,23 +9047,35 @@ def booking_cancel():
         error = 'This cancellation link is invalid or has expired.'
     else:
         try:
-            conn = get_db_connection()
-            cursor = conn.cursor(dictionary=True)
-            cursor.execute("SELECT id, status, name, service_name FROM requests WHERE ref_id = %s LIMIT 1", (ref,))
-            row = cursor.fetchone()
-            if not row:
+            booking = _load_booking_summary(ref)
+            if not booking:
                 error = 'Booking not found. It may have already been cancelled.'
-            elif row['status'] in ('cancelled', 'completed'):
-                error = f"This booking is already {row['status']} and cannot be cancelled again."
-            else:
+            elif booking['status'] in ('cancelled', 'completed'):
+                error = f"This booking is already {booking['status']} and cannot be cancelled again."
+            elif booking['is_paid']:
+                error = 'This booking has been paid for online. Please call us to cancel it so we can arrange your refund.'
+            elif request.method == 'POST':
+                conn = get_db_connection()
+                cursor = conn.cursor(dictionary=True)
                 cursor.execute(
-                    "UPDATE requests SET status = 'cancelled' WHERE ref_id = %s AND status NOT IN ('cancelled', 'completed')",
+                    "UPDATE requests SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP "
+                    "WHERE ref_id = %s AND status NOT IN ('cancelled', 'completed') RETURNING id",
                     (ref,)
                 )
+                row = cursor.fetchone()
                 conn.commit()
+                cursor.close()
+                conn.close()
                 cancelled = True
-            cursor.close()
-            conn.close()
+                if row:
+                    try:
+                        sync_service_request_status(row['id'], 'cancelled')
+                    except Exception:
+                        app.logger.exception('Could not mark service request %s cancelled', row['id'])
+                    try:
+                        _notify_admin_of_customer_cancellation(booking)
+                    except Exception:
+                        app.logger.exception('Cancellation notification failed for %s', ref)
         except Exception:
             app.logger.exception('Failed to cancel booking ref=%s', ref)
             error = 'Something went wrong. Please contact us to cancel your booking.'
@@ -8933,6 +9084,8 @@ def booking_cancel():
         'booking_cancel.html',
         site_settings=site_settings,
         ref=ref,
+        token=token,
+        booking=booking,
         cancelled=cancelled,
         error=error
     )

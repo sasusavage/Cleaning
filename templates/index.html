@@ -1025,12 +1025,12 @@
                 <p style="font-size:0.95rem; color:#4b5563; margin-bottom:1rem;">Unfortunately, your location is outside our current service coverage. We're always expanding, so please check back soon!</p>
                 
                 <div style="background:#f0f9ff; border-radius:8px; padding:1rem; margin:1rem 0; color:#0369a1;">
-                    <strong style="display:block; margin-bottom:0.5rem;">📍 Areas we currently serve:</strong>
+                    <strong style="display:block; margin-bottom:0.5rem;">Areas we currently serve:</strong>
                     <p style="margin:0; font-size:0.9rem;" id="extended-coverage-areas">{{ site_content.areas_covered if site_content and site_content.areas_covered else 'Enfield, Stevenage, Barnet, Ware, Cheshunt, Hitchin, Luton, Hatfield, Hartford, St. Albans, Potters Bar, Hertford, Watford, Welwyn Garden City, Letchworth and surrounding areas.' }}</p>
                 </div>
                 
                 <div style="background:#f3f4f6; border-radius:8px; padding:1rem; margin:1rem 0;">
-                    <strong style="display:block; margin-bottom:0.5rem;">📞 Want us to expand to your area?</strong>
+                    <strong style="display:block; margin-bottom:0.5rem;">Want us to expand to your area?</strong>
                     <p style="margin:0; font-size:0.9rem; color:#4b5563;">Contact us and let us know! We're always looking to grow our coverage.</p>
                 </div>
                 
@@ -1167,12 +1167,12 @@
                         <ul class="flow-summary__list" id="flow-summary-services"></ul>
                         {% if travel_settings and travel_settings.ask_for_postcode %}
                         <div class="flow-summary__postcode">
-                            <label for="flow-summary-postcode">Service address &amp; postcode</label>
+                            <label for="flow-summary-postcode">Postcode</label>
                             <div class="flow-summary__postcode-row">
-                                <input type="text" id="flow-summary-postcode" name="flow_summary_postcode" placeholder="10 Downing St, SW1A 2AA">
+                                <input type="text" id="flow-summary-postcode" name="flow_summary_postcode" placeholder="SG1 1AA" autocomplete="postal-code" aria-describedby="flow-summary-postcode-hint">
                                 <button type="button" class="button button--ghost" data-flow-refresh-travel>Update travel</button>
                             </div>
-                            <small class="form-hint">Edit your address here and click Update travel to recalculate fees. The schedule step will mirror these details automatically.</small>
+                            <small class="form-hint" id="flow-summary-postcode-hint">Changed your postcode? Edit it here and select Update travel to recheck the travel fee.</small>
                         </div>
                         {% endif %}
                         <div class="flow-summary__totals">
@@ -1227,10 +1227,13 @@
                                 <input type="tel" id="flow-phone" name="flow_phone" placeholder="07700 900000" required autocomplete="tel">
                             </div>
                             <div class="form-row">
-                                <label for="flow-location">Address / Location <span class="req">*</span></label>
-                                <input type="text" id="flow-location" name="flow_location" placeholder="e.g. 12 High Street, Stevenage" required {% if travel_settings and travel_settings.ask_for_postcode %}readonly{% endif %} autocomplete="street-address">
                                 {% if travel_settings and travel_settings.ask_for_postcode %}
-                                <small class="form-hint">Edit this in the summary step above.</small>
+                                <label for="flow-location">House number &amp; street <span class="req">*</span></label>
+                                <input type="text" id="flow-location" name="flow_location" placeholder="e.g. 12 High Street, Stevenage" required autocomplete="street-address" aria-describedby="flow-location-hint">
+                                <small class="form-hint" id="flow-location-hint">Where we'll be cleaning. We'll add your postcode from the previous step.</small>
+                                {% else %}
+                                <label for="flow-location">Address &amp; postcode <span class="req">*</span></label>
+                                <input type="text" id="flow-location" name="flow_location" placeholder="e.g. 12 High Street, Stevenage SG1 1AA" required autocomplete="street-address">
                                 {% endif %}
                             </div>
                             <div class="form-row">
@@ -1240,11 +1243,13 @@
                                 (function(){
                                     var d = document.getElementById('flow-date');
                                     if (d) {
-                                        var today = new Date();
-                                        var yyyy = today.getFullYear();
-                                        var mm = String(today.getMonth()+1).padStart(2,'0');
-                                        var dd = String(today.getDate()+1).padStart(2,'0'); // earliest = tomorrow
-                                        d.min = yyyy + '-' + mm + '-' + dd;
+                                        var iso = function (dt) {
+                                            return dt.getFullYear() + '-' + String(dt.getMonth()+1).padStart(2,'0') + '-' + String(dt.getDate()).padStart(2,'0');
+                                        };
+                                        var first = new Date(); first.setDate(first.getDate() + 1); // earliest = tomorrow (rolls over months/years)
+                                        var last = new Date(); last.setFullYear(last.getFullYear() + 1);
+                                        d.min = iso(first);
+                                        d.max = iso(last);
                                     }
                                 })();
                                 </script>
@@ -1302,9 +1307,9 @@
                             </div>
                             {% if travel_settings and travel_settings.ask_for_postcode %}
                             <div class="form-row">
-                                <label for="flow-postcode">Postcode or address</label>
-                                <input type="text" id="flow-postcode" name="flow_postcode" placeholder="10 Downing St, SW1A 2AA" required readonly>
-                                <small class="form-hint">Update this via the summary step so we can recalculate your travel time.</small>
+                                <label for="flow-postcode">Postcode</label>
+                                <input type="text" id="flow-postcode" name="flow_postcode" placeholder="SG1 1AA" required readonly aria-describedby="flow-postcode-hint">
+                                <small class="form-hint" id="flow-postcode-hint">To change it, go Back to Summary so we can recheck the travel fee.</small>
                             </div>
                             {% endif %}
                             <div class="form-row form-row--full">
