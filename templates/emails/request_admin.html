@@ -30,7 +30,7 @@
                                         {% if logo_url %}
                                         <img src="{{ logo_url }}" alt="Done-Well Cleaning" width="120" border="0" style="display: block; margin-bottom: 6px; max-height: 60px; width: auto; max-width: 140px;">
                                         {% endif %}
-                                        <h1 style="margin: 0 0 4px; font-size: 20px; font-weight: 700; color: #ffffff; background-color: #1a5ba8;">🔔 New {{ request.request_type|capitalize }} Request</h1>
+                                        <h1 style="margin: 0 0 4px; font-size: 20px; font-weight: 700; color: #ffffff; background-color: #1a5ba8;">New {{ request.request_type|capitalize }} Request</h1>
                                         <p style="margin: 0; font-size: 13px; color: #ffffff; opacity: 0.85; background-color: #1a5ba8;">Submitted {{ request.created_at }}</p>
                                     </td>
                                     <td align="right" style="vertical-align: middle; background-color: #1a5ba8;">
@@ -67,7 +67,7 @@
                             <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 20px; background-color: #edfaee; border-radius: 10px; border-left: 4px solid #2ecc24;">
                                 <tr>
                                     <td style="padding: 16px 20px; background-color: #edfaee;">
-                                        <p style="margin: 0 0 10px; font-size: 12px; color: #138a18; text-transform: uppercase; letter-spacing: 0.6px; font-weight: 700; background-color: #edfaee;">💳 Payment Details</p>
+                                        <p style="margin: 0 0 10px; font-size: 12px; color: #138a18; text-transform: uppercase; letter-spacing: 0.6px; font-weight: 700; background-color: #edfaee;">Payment Details</p>
                                         <table width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size: 14px; background-color: #edfaee;">
                                             {% if order_totals and order_totals.final_total is not none and not order_totals.is_survey_request %}
                                             <tr>
@@ -114,7 +114,7 @@
                                 <tr>
                                     <td style="padding: 12px 18px; background-color: #fef9c3;">
                                         <p style="margin: 0; font-size: 14px; color: #92400e; background-color: #fef9c3;">
-                                            💰 <strong>Payment Method:</strong> In Person
+                                            <strong>Payment Method:</strong> In Person
                                             {% if order_totals and order_totals.final_total is not none %} · <strong>Amount Due: £{{ '%.2f'|format(order_totals.final_total) }}</strong>{% endif %}
                                         </p>
                                     </td>
@@ -126,7 +126,7 @@
                             <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 20px; background-color: #f9fafb; border-radius: 10px; border: 1px solid #e5e7eb;">
                                 <tr>
                                     <td style="padding: 18px 20px; background-color: #f9fafb;">
-                                        <h3 style="margin: 0 0 12px; font-size: 12px; font-weight: 700; color: #374151; text-transform: uppercase; letter-spacing: 0.6px; background-color: #f9fafb;">👤 Customer Details</h3>
+                                        <h3 style="margin: 0 0 12px; font-size: 12px; font-weight: 700; color: #374151; text-transform: uppercase; letter-spacing: 0.6px; background-color: #f9fafb;">Customer Details</h3>
                                         <table width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size: 14px; background-color: #f9fafb;">
                                             <tr>
                                                 <td style="padding: 6px 0; color: #6b7280; width: 110px; background-color: #f9fafb;">Name</td>
@@ -153,7 +153,7 @@
                             <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 20px; background-color: #f9fafb; border-radius: 10px; border: 1px solid #e5e7eb;">
                                 <tr>
                                     <td style="padding: 18px 20px; background-color: #f9fafb;">
-                                        <h3 style="margin: 0 0 12px; font-size: 12px; font-weight: 700; color: #374151; text-transform: uppercase; letter-spacing: 0.6px; background-color: #f9fafb;">📋 Booking Info</h3>
+                                        <h3 style="margin: 0 0 12px; font-size: 12px; font-weight: 700; color: #374151; text-transform: uppercase; letter-spacing: 0.6px; background-color: #f9fafb;">Booking Info</h3>
                                         <table width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size: 14px; background-color: #f9fafb;">
                                             {% if request.service_name %}
                                             <tr>
@@ -170,7 +170,7 @@
                                             {% if schedule_info %}
                                             <tr>
                                                 <td style="padding: 6px 0; color: #6b7280; vertical-align: top; background-color: #f9fafb;">Schedule</td>
-                                                <td style="padding: 6px 0; color: #1a6fce; font-weight: 600; background-color: #f9fafb;">📅 {{ schedule_info }}</td>
+                                                <td style="padding: 6px 0; color: #1a6fce; font-weight: 600; background-color: #f9fafb;">{{ schedule_info }}</td>
                                             </tr>
                                             {% endif %}
                                             {% if location_info %}
@@ -180,7 +180,7 @@
                                                 <td class="dark-mode-text" style="padding: 6px 0; color: #111827; font-weight: 500; background-color: #f9fafb;">
                                                     {{ location_info.address }}{% if location_info.postcode %}, {{ location_info.postcode }}{% endif %}
                                                     {% set full_address = (location_info.address or '') ~ ' ' ~ (location_info.postcode or '') %}
-                                                    <br><a href="https://www.google.com/maps/search/?api=1&query={{ full_address | urlencode }}" target="_blank" style="color: #1a5ba8; font-size: 12px; text-decoration: none;">🗺️ View on Maps</a>
+                                                    <br><a href="https://www.google.com/maps/search/?api=1&query={{ full_address | urlencode }}" target="_blank" style="color: #1a5ba8; font-size: 12px; text-decoration: none;">View on Maps</a>
                                                 </td>
                                             </tr>
                                             {% endif %}
@@ -207,7 +207,7 @@
                             <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 20px; background-color: #ffffff;">
                                 <tr>
                                     <td class="dark-mode-bg" style="background-color: #ffffff;">
-                                        <h3 class="dark-mode-text" style="margin: 0 0 12px; font-size: 12px; font-weight: 700; color: #374151; text-transform: uppercase; letter-spacing: 0.6px; background-color: #ffffff;">📦 Order Summary</h3>
+                                        <h3 class="dark-mode-text" style="margin: 0 0 12px; font-size: 12px; font-weight: 700; color: #374151; text-transform: uppercase; letter-spacing: 0.6px; background-color: #ffffff;">Order Summary</h3>
                                         <table width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size: 14px; border-collapse: collapse; border: 1px solid #e5e7eb; border-radius: 10px; overflow: hidden;">
                                             <thead>
                                                 <tr style="background-color: #1a5ba8;">
@@ -250,7 +250,7 @@
                                                 </tr>
                                                 {% elif order_totals.is_survey_request or order_totals.has_custom_pricing %}
                                                 <tr style="background-color: #fef3c7;">
-                                                    <td colspan="3" style="padding: 13px 14px; text-align: center; color: #92400e; font-weight: 500; font-size: 13px; background-color: #fef3c7;">⚠️ Survey / Custom pricing required</td>
+                                                    <td colspan="3" style="padding: 13px 14px; text-align: center; color: #92400e; font-weight: 500; font-size: 13px; background-color: #fef3c7;">Survey / Custom pricing required</td>
                                                 </tr>
                                                 {% endif %}
                                             </tfoot>
@@ -267,7 +267,7 @@
                             <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 20px; background-color: #fffbeb; border-radius: 10px; border: 1px solid #fcd34d;">
                                 <tr>
                                     <td style="padding: 16px 20px; background-color: #fffbeb;">
-                                        <p style="margin: 0 0 6px; font-size: 12px; color: #92400e; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; background-color: #fffbeb;">💬 Customer Message</p>
+                                        <p style="margin: 0 0 6px; font-size: 12px; color: #92400e; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; background-color: #fffbeb;">Customer Message</p>
                                         <p style="margin: 0; font-size: 14px; color: #92400e; line-height: 1.6; white-space: pre-wrap; background-color: #fffbeb;">{{ customer_message }}</p>
                                     </td>
                                 </tr>
@@ -278,7 +278,7 @@
                             <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #eef4fb; border-radius: 10px; border: 1px solid #c7dcf5;">
                                 <tr>
                                     <td style="padding: 18px 20px; text-align: center; background-color: #eef4fb;">
-                                        <p style="margin: 0 0 10px; font-size: 14px; color: #1a5ba8; font-weight: 600; background-color: #eef4fb;">⚡ Action Required — Review this request in the admin dashboard</p>
+                                        <p style="margin: 0 0 10px; font-size: 14px; color: #1a5ba8; font-weight: 600; background-color: #eef4fb;">Action Required — Review this request in the admin dashboard</p>
                                         <a href="{{ admin_url or '#' }}" style="display: inline-block; background-color: #1a5ba8; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 600; padding: 12px 28px; border-radius: 8px;">Open Admin Dashboard</a>
                                     </td>
                                 </tr>

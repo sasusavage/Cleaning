@@ -29,7 +29,7 @@
                                         {% if logo_url %}
                                         <img src="{{ logo_url }}" alt="Done-Well Cleaning" width="120" border="0" style="display: block; margin-bottom: 6px; max-height: 60px; width: auto; max-width: 140px;">
                                         {% endif %}
-                                        <h1 style="margin: 0; font-size: 20px; font-weight: 700; color: #ffffff; background-color: #1a5ba8;">⚙️ Done-Well Admin</h1>
+                                        <h1 style="margin: 0; font-size: 20px; font-weight: 700; color: #ffffff; background-color: #1a5ba8;">Done-Well Admin</h1>
                                     </td>
                                     <td align="right" style="background-color: #1a5ba8;">
                                         <span style="display: inline-block; background-color: rgba(255,255,255,0.2); color: #ffffff; font-size: 11px; font-weight: 600; padding: 5px 12px; border-radius: 20px; text-transform: uppercase; letter-spacing: 0.5px;">Status Update</span>
@@ -42,7 +42,7 @@
                     <!-- Alert Banner -->
                     <tr>
                         <td style="background-color: #1558b0; padding: 16px 40px; text-align: center;">
-                            <h2 style="margin: 0; font-size: 16px; font-weight: 600; color: #ffffff; background-color: #1558b0;">📋 Request Status Has Been Updated</h2>
+                            <h2 style="margin: 0; font-size: 16px; font-weight: 600; color: #ffffff; background-color: #1558b0;">Request Status Has Been Updated</h2>
                         </td>
                     </tr>
 
@@ -91,7 +91,7 @@
                             <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 20px; background-color: #f9fafb; border-radius: 10px; border: 1px solid #e5e7eb;">
                                 <tr>
                                     <td style="padding: 18px 20px; background-color: #f9fafb;">
-                                        <h3 style="margin: 0 0 12px; font-size: 12px; font-weight: 700; color: #1a5ba8; text-transform: uppercase; letter-spacing: 0.6px; background-color: #f9fafb;">👤 Customer</h3>
+                                        <h3 style="margin: 0 0 12px; font-size: 12px; font-weight: 700; color: #1a5ba8; text-transform: uppercase; letter-spacing: 0.6px; background-color: #f9fafb;">Customer</h3>
                                         <table width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size: 14px; background-color: #f9fafb;">
                                             <tr>
                                                 <td style="padding: 5px 0; color: #6b7280; width: 120px; background-color: #f9fafb;">Name</td>
@@ -116,7 +116,7 @@
                             <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 20px; background-color: #f9fafb; border-radius: 10px; border: 1px solid #e5e7eb;">
                                 <tr>
                                     <td style="padding: 18px 20px; background-color: #f9fafb;">
-                                        <h3 style="margin: 0 0 12px; font-size: 12px; font-weight: 700; color: #1a5ba8; text-transform: uppercase; letter-spacing: 0.6px; background-color: #f9fafb;">📋 Request Details</h3>
+                                        <h3 style="margin: 0 0 12px; font-size: 12px; font-weight: 700; color: #1a5ba8; text-transform: uppercase; letter-spacing: 0.6px; background-color: #f9fafb;">Request Details</h3>
                                         <table width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size: 14px; background-color: #f9fafb;">
                                             {% if request.service_name %}
                                             <tr>
@@ -133,7 +133,7 @@
                                             {% if schedule_info %}
                                             <tr>
                                                 <td style="padding: 5px 0; color: #6b7280; vertical-align: top; background-color: #f9fafb;">Schedule</td>
-                                                <td style="padding: 5px 0; color: #1a6fce; font-weight: 600; background-color: #f9fafb;">📅 {{ schedule_info }}</td>
+                                                <td style="padding: 5px 0; color: #1a6fce; font-weight: 600; background-color: #f9fafb;">{{ schedule_info }}</td>
                                             </tr>
                                             {% endif %}
                                             {% if location_info and location_info.address %}
