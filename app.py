@@ -6712,15 +6712,22 @@ def fetch_site_content():
     return content
 
 
+_site_settings_column_checked = False
+
+
 def fetch_site_settings():
+    global _site_settings_column_checked
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
-    # Ensure company_phone column exists (safe to run every time — cached after first run)
-    try:
-        cursor.execute("ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS company_phone VARCHAR(50) NULL")
-        conn.commit()
-    except Exception:
-        conn.rollback()
+    # Ensure company_phone column exists once per process: ALTER TABLE takes an exclusive
+    # table lock even when the column is already there, so don't run it on every page view.
+    if not _site_settings_column_checked:
+        try:
+            cursor.execute("ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS company_phone VARCHAR(50) NULL")
+            conn.commit()
+            _site_settings_column_checked = True
+        except Exception:
+            conn.rollback()
     cursor.execute(
         "SELECT id, company_name, logo_path, company_phone FROM site_settings WHERE id = 1"
     )
