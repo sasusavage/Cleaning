@@ -6176,7 +6176,13 @@ def fetch_service_request_detail(legacy_request_id):
         service_request['created_at'] = created_at.isoformat()
     if isinstance(updated_at, datetime):
         service_request['updated_at'] = updated_at.isoformat()
+    if isinstance(service_request.get('preferred_date'), date):
+        service_request['preferred_date'] = service_request['preferred_date'].isoformat()
+    for money_key in ('travel_fee', 'distance_miles'):
+        if service_request.get(money_key) is not None:
+            service_request[money_key] = normalize_price_value(service_request.get(money_key))
     service_request['total_price'] = normalize_price_value(service_request.get('total_price'))
+    service_request['payment_method'] = payment_method_key(service_request.get('payment_type'))
     service_request['payment_type'] = normalize_stored_payment_type(service_request.get('payment_type'))
     service_request['is_paid'] = bool(service_request.get('is_paid'))
     service_request['payment_status_label'] = resolve_payment_status_label(service_request.get('payment_type'), service_request.get('is_paid'))
@@ -7988,7 +7994,11 @@ def move_stale_stripe_pending_requests_to_draft(max_age_minutes=STRIPE_PENDING_T
 
 
 def move_stale_inperson_pending_requests_to_draft(max_age_days=30, limit=100):
-    """Archive in-person pending requests older than max_age_days with no activity."""
+    """Archive in-person pending bookings older than max_age_days that were never confirmed.
+
+    Only service bookings whose service date has passed (or that have no date) are archived:
+    job applications and enquiries, and bookings made well in advance, stay in the inbox.
+    """
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
     try:
@@ -7996,10 +8006,12 @@ def move_stale_inperson_pending_requests_to_draft(max_age_days=30, limit=100):
             """
                 SELECT r.id
                 FROM requests r
-                LEFT JOIN service_requests sr ON sr.legacy_request_id = r.id
+                JOIN service_requests sr ON sr.legacy_request_id = r.id
                 WHERE r.status = 'pending'
+                  AND r.request_type = 'service'
                   AND (sr.payment_type = 'in_person' OR sr.payment_type IS NULL)
-                  AND r.source NOT IN ('stripe_checkout_pending')
+                  AND COALESCE(r.source, '') NOT IN ('stripe_checkout_pending')
+                  AND (sr.preferred_date IS NULL OR sr.preferred_date < CURRENT_DATE)
                   AND r.created_at <= NOW() - (%s * INTERVAL '1 day')
                 ORDER BY r.created_at ASC
                 LIMIT %s
@@ -10407,6 +10419,38 @@ def create_analytics_event():
     return jsonify({'message': 'Event recorded'}), 201
 
 
+# Revenue on the analytics page = value of COMPLETED jobs, dated by the day the job was done
+# (the booked service date; the booking date when there is none). One definition everywhere,
+# so Period / Today / This week / This month and the revenue chart always agree.
+_REVENUE_FROM = """
+    FROM service_requests sr
+    JOIN requests r ON r.id = sr.legacy_request_id
+    WHERE r.status = 'completed' AND sr.total_price IS NOT NULL
+"""
+_REVENUE_DATE = "COALESCE(sr.preferred_date, sr.created_at::date)"
+
+
+def completed_revenue_summary(cursor, days):
+    cursor.execute(
+        f"""
+        SELECT
+            COALESCE(SUM(CASE WHEN {_REVENUE_DATE} BETWEEN CURRENT_DATE - (%s - 1) AND CURRENT_DATE THEN sr.total_price END), 0) AS period,
+            COALESCE(SUM(CASE WHEN {_REVENUE_DATE} = CURRENT_DATE THEN sr.total_price END), 0) AS today,
+            COALESCE(SUM(CASE WHEN {_REVENUE_DATE} BETWEEN CURRENT_DATE - 6 AND CURRENT_DATE THEN sr.total_price END), 0) AS week,
+            COALESCE(SUM(CASE WHEN date_trunc('month', {_REVENUE_DATE}) = date_trunc('month', CURRENT_DATE) THEN sr.total_price END), 0) AS month,
+            COALESCE(SUM(sr.total_price), 0) AS all_time,
+            COUNT(*) FILTER (WHERE sr.total_price > 0) AS jobs,
+            COALESCE(AVG(NULLIF(sr.total_price, 0)), 0) AS avg_value
+        {_REVENUE_FROM}
+        """,
+        (max(1, int(days)),)
+    )
+    row = cursor.fetchone() or {}
+    summary = {key: round(float(row.get(key) or 0), 2) for key in ('period', 'today', 'week', 'month', 'all_time', 'avg_value')}
+    summary['jobs'] = int(row.get('jobs') or 0)
+    return summary
+
+
 @app.route('/admin/api/dashboard/live-stats', methods=['GET'])
 @admin_login_required
 def admin_dashboard_live_stats():
@@ -10553,6 +10597,7 @@ def admin_analytics_live():
             """
                 SELECT COUNT(*) as cnt FROM requests
                 WHERE request_type = 'general'
+                AND COALESCE(source, '') <> 'crm_contract_booking'
                 AND created_at >= NOW() - (%s * INTERVAL '1 day')
                 """,
             (days,)
@@ -10568,44 +10613,11 @@ def admin_analytics_live():
         # Conversion rate (visits to bookings)
         # Visits only count homepage visits; when bookings outnumber them the ratio is meaningless
         conversion_rate = round((bookings / visits * 100), 1) if visits > 0 and bookings <= visits else None
-        cursor.execute(
-            """
-                SELECT COALESCE(SUM(total_price), 0) as total
-                FROM service_requests
-                WHERE created_at >= NOW() - (%s * INTERVAL '1 day')
-                    AND status = 'completed'
-                """,
-            (days,)
-        )
-        period_revenue = float(cursor.fetchone()['total'] or 0)
-        cursor.execute(
-            """
-                SELECT COALESCE(SUM(total_price), 0) as total
-                FROM service_requests
-                WHERE DATE(created_at) = CURRENT_DATE
-                    AND status = 'completed'
-                """
-        )
-        today_revenue = float(cursor.fetchone()['total'] or 0)
-        cursor.execute(
-            """
-                SELECT COALESCE(SUM(total_price), 0) as total
-                FROM service_requests
-                WHERE created_at >= NOW() - (7 * INTERVAL '1 day')
-                    AND status = 'completed'
-                """
-        )
-        week_revenue = float(cursor.fetchone()['total'] or 0)
-        cursor.execute(
-            """
-                SELECT COALESCE(SUM(total_price), 0) as total
-                FROM service_requests
-                WHERE created_at >= date_trunc('month', NOW())
-                    AND created_at < date_trunc('month', NOW()) + INTERVAL '1 month'
-                    AND status = 'completed'
-                """
-        )
-        month_revenue = float(cursor.fetchone()['total'] or 0)
+        revenue = completed_revenue_summary(cursor, days)
+        period_revenue = revenue['period']
+        today_revenue = revenue['today']
+        week_revenue = revenue['week']
+        month_revenue = revenue['month']
         cursor.execute(
             """
                 SELECT status, COUNT(*) as count
@@ -10666,18 +10678,23 @@ def admin_analytics_kpis():
         cursor.execute("SELECT COUNT(*) AS cnt FROM contracts WHERE status = 'active'")
         active_contracts = (cursor.fetchone() or {}).get('cnt') or 0
 
-        # All-time paid revenue
-        cursor.execute("SELECT COALESCE(SUM(total_price), 0) AS total FROM service_requests WHERE is_paid = TRUE")
-        total_revenue = float((cursor.fetchone() or {}).get('total') or 0)
+        # All-time revenue and average job value: completed jobs (same definition as the revenue cards)
+        _rev = completed_revenue_summary(cursor, 30)
+        total_revenue = _rev['all_time']
+        avg_booking = _rev['avg_value']
 
-        # Average booking value (paid, non-zero)
-        cursor.execute("SELECT COALESCE(AVG(total_price), 0) AS avg_val FROM service_requests WHERE is_paid = TRUE AND total_price > 0")
-        avg_booking = float((cursor.fetchone() or {}).get('avg_val') or 0)
-
-        # Pending quotes
-        cursor.execute("SELECT COUNT(*) AS cnt FROM service_requests WHERE status IN ('pending', 'quote_ready')")
+        # Bookings waiting for the team: new (pending) and survey requests awaiting a quote
+        cursor.execute(
+            "SELECT COUNT(*) AS cnt FROM requests WHERE request_type = 'service' AND status IN ('pending', 'survey_needed')"
+        )
         pending_quotes = (cursor.fetchone() or {}).get('cnt') or 0
-        cursor.execute("SELECT COUNT(*) AS cnt FROM contracts WHERE next_service_date BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '7 days'")
+        cursor.execute(
+            "SELECT COALESCE(SUM(sr.total_price), 0) AS total FROM service_requests sr "
+            "JOIN requests r ON r.id = sr.legacy_request_id "
+            "WHERE COALESCE(sr.is_paid::text, '0') IN ('1', 'true') AND r.status <> 'cancelled'"
+        )
+        collected = float((cursor.fetchone() or {}).get('total') or 0)
+        cursor.execute("SELECT COUNT(*) AS cnt FROM contracts WHERE status = 'active' AND next_service_date BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '7 days'")
         due_week = (cursor.fetchone() or {}).get('cnt') or 0
 
         cursor.close()
@@ -10689,6 +10706,7 @@ def admin_analytics_kpis():
             'avg_booking_value': round(avg_booking, 2),
             'pending_quotes': int(pending_quotes),
             'contracts_due_week': int(due_week),
+            'paid_total_alltime': round(collected, 2),
         })
     except Exception as e:
         app.logger.exception('Error in admin_analytics_kpis')
@@ -10725,7 +10743,7 @@ def admin_analytics_ai_summary():
         bookings = int(row.get('cnt') or 0)
         period_revenue = float(row.get('rev') or 0)
 
-        cursor.execute("SELECT COALESCE(SUM(total_price), 0) AS total FROM service_requests WHERE is_paid = TRUE")
+        cursor.execute("SELECT COALESCE(SUM(total_price), 0) AS total FROM service_requests WHERE COALESCE(is_paid::text, '0') IN ('1', 'true')")
         alltime_revenue = float((cursor.fetchone() or {}).get('total') or 0)
 
         cursor.execute("SELECT COUNT(*) AS cnt FROM contracts WHERE status = 'active'")
@@ -11085,6 +11103,104 @@ def admin_list_requests_grouped():
     return jsonify(response_payload)
 
 
+_request_activity_ready = False
+
+
+def ensure_request_activity_table():
+    """Per-request timeline for the admin CRM (status changes, quotes, payments, notes)."""
+    global _request_activity_ready
+    if _request_activity_ready:
+        return
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS request_activity (
+                id BIGSERIAL PRIMARY KEY,
+                request_id INTEGER NOT NULL,
+                kind VARCHAR(30) NOT NULL DEFAULT 'note',
+                message TEXT NOT NULL,
+                created_at TIMESTAMPTZ DEFAULT NOW()
+            )
+            """
+        )
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_request_activity_request ON request_activity (request_id, created_at)")
+        conn.commit()
+        _request_activity_ready = True
+    except Exception:
+        conn.rollback()
+        app.logger.exception('Could not create request_activity table')
+    finally:
+        cursor.close()
+        conn.close()
+
+
+def log_request_activity(request_id, kind, message):
+    if not request_id or not message:
+        return
+    try:
+        ensure_request_activity_table()
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        try:
+            cursor.execute(
+                "INSERT INTO request_activity (request_id, kind, message) VALUES (%s, %s, %s)",
+                (request_id, (kind or 'note')[:30], str(message)[:4000])
+            )
+            conn.commit()
+        finally:
+            cursor.close()
+            conn.close()
+    except Exception:
+        app.logger.exception('Could not record activity for request %s', request_id)
+
+
+def fetch_request_activity(request_id, limit=100):
+    try:
+        ensure_request_activity_table()
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        try:
+            cursor.execute(
+                "SELECT id, kind, message, created_at FROM request_activity WHERE request_id = %s ORDER BY created_at DESC, id DESC LIMIT %s",
+                (request_id, limit)
+            )
+            rows = cursor.fetchall() or []
+        finally:
+            cursor.close()
+            conn.close()
+    except Exception:
+        app.logger.exception('Could not load activity for request %s', request_id)
+        return []
+    for row in rows:
+        if isinstance(row.get('created_at'), datetime):
+            row['created_at'] = row['created_at'].isoformat()
+    return rows
+
+
+# Payment methods an admin can record; "stripe" is set by checkout.
+ADMIN_PAYMENT_METHODS = {
+    'in_person': 'Cash / pay on the day',
+    'bank_transfer': 'Bank transfer',
+    'stripe': 'Card online (Stripe)',
+    'other': 'Other',
+}
+
+
+def payment_method_key(raw_value):
+    """Raw stored payment_type → one of ADMIN_PAYMENT_METHODS (keeps bank transfer / other distinct)."""
+    normalized = (raw_value or '').strip().lower().replace('-', '_').replace(' ', '_')
+    if normalized in ('bank_transfer', 'other'):
+        return normalized
+    return normalize_stored_payment_type(normalized)
+
+
+def _format_money(value):
+    amount = normalize_price_value(value)
+    return f"£{amount:,.2f}" if amount is not None else '—'
+
+
 @app.route('/admin/api/requests/<int:request_id>', methods=['GET', 'PATCH'])
 @admin_login_required
 def admin_request_detail(request_id):
@@ -11103,11 +11219,20 @@ def admin_request_detail(request_id):
     status_changed = False
     total_cost_updated = False
     new_total_cost = None
+    activity = []  # (kind, message) recorded after a successful commit
+    notify_customer = True
 
     if request.method == 'PATCH':
         data = request.get_json(silent=True) or {}
         updates = []
         params = []
+        notify_customer = str_to_bool(data['notify']) if data.get('notify') is not None else True
+
+        cursor.execute(
+            "SELECT id, total_price, is_paid, payment_type, preferred_date, preferred_time FROM service_requests WHERE legacy_request_id = %s",
+            (request_id,)
+        )
+        sr_before = cursor.fetchone()
 
         if 'status' in data:
             new_status = (data.get('status') or '').strip().lower()
@@ -11123,46 +11248,83 @@ def admin_request_detail(request_id):
 
         if 'admin_notes' in data:
             notes = sanitize_text(data.get('admin_notes'))
-            updates.append('admin_notes = %s')
-            params.append(notes or None)
+            if (notes or None) != (request_row.get('admin_notes') or None):
+                updates.append('admin_notes = %s')
+                params.append(notes or None)
+                activity.append(('notes', 'Internal notes updated.'))
 
-        # Handle total_cost update in service_requests table
+        # Quote / price (service bookings only). null clears the price; anything else must be a valid amount.
         if 'total_cost' in data:
             raw_cost = data.get('total_cost')
-            if raw_cost is not None:
+            if raw_cost is not None and str(raw_cost).strip() != '':
                 try:
-                    new_total_cost = float(raw_cost)
-                    if new_total_cost < 0:
-                        new_total_cost = None
+                    new_total_cost = money_round(float(raw_cost))
                 except (ValueError, TypeError):
-                    new_total_cost = None
-            cursor.execute(
-                "UPDATE service_requests SET total_price = %s WHERE legacy_request_id = %s",
-                (new_total_cost, request_id)
-            )
-            if cursor.rowcount > 0:
-                total_cost_updated = True
+                    cursor.close()
+                    conn.close()
+                    return jsonify({'error': 'Enter the price as a number, e.g. 180 or 180.50.'}), 400
+                if new_total_cost < 0 or new_total_cost > 1000000:
+                    cursor.close()
+                    conn.close()
+                    return jsonify({'error': 'The price must be between £0 and £1,000,000.'}), 400
+            if sr_before is not None:
+                old_total = normalize_price_value(sr_before.get('total_price'))
+                if old_total != new_total_cost:
+                    cursor.execute(
+                        "UPDATE service_requests SET total_price = %s, updated_at = CURRENT_TIMESTAMP WHERE legacy_request_id = %s",
+                        (new_total_cost, request_id)
+                    )
+                    total_cost_updated = cursor.rowcount > 0
+                    if total_cost_updated:
+                        activity.append(('price', f"Price changed from {_format_money(old_total)} to {_format_money(new_total_cost)}."))
 
-        # Handle is_paid toggle (mark cash payment received / unmark)
-        if 'is_paid' in data:
-            is_paid_val = bool(data.get('is_paid'))
-            is_paid_db = True if is_paid_val else (False)
-            cursor.execute(
-                "UPDATE service_requests SET is_paid = %s WHERE legacy_request_id = %s",
-                (is_paid_db, request_id)
-            )
-
-        # Handle payment_type change
-        if 'payment_type' in data:
-            allowed_payment_types = ('in_person', 'stripe', 'prebook_save', 'bank_transfer', 'other')
-            new_payment_type = (data.get('payment_type') or '').strip().lower()
-            if new_payment_type in allowed_payment_types:
+        # Mark cash/manual payment received (or undo)
+        if 'is_paid' in data and sr_before is not None:
+            is_paid_val = bool(str_to_bool(data.get('is_paid')))
+            if bool(sr_before.get('is_paid')) != is_paid_val:
                 cursor.execute(
-                    "UPDATE service_requests SET payment_type = %s WHERE legacy_request_id = %s",
+                    "UPDATE service_requests SET is_paid = %s, updated_at = CURRENT_TIMESTAMP WHERE legacy_request_id = %s",
+                    (is_paid_val, request_id)
+                )
+                activity.append(('payment', 'Marked as paid.' if is_paid_val else 'Marked as unpaid.'))
+
+        if 'payment_type' in data and sr_before is not None:
+            new_payment_type = (data.get('payment_type') or '').strip().lower()
+            if new_payment_type == 'prebook_save':
+                new_payment_type = 'stripe'
+            if new_payment_type not in ADMIN_PAYMENT_METHODS:
+                cursor.close()
+                conn.close()
+                return jsonify({'error': 'Unknown payment method.'}), 400
+            if payment_method_key(sr_before.get('payment_type')) != new_payment_type:
+                cursor.execute(
+                    "UPDATE service_requests SET payment_type = %s, updated_at = CURRENT_TIMESTAMP WHERE legacy_request_id = %s",
                     (new_payment_type, request_id)
                 )
+                activity.append(('payment', f"Payment method set to {ADMIN_PAYMENT_METHODS[new_payment_type]}."))
 
-        if updates:
+        # Reschedule (service date / time)
+        if ('preferred_date' in data or 'preferred_time' in data) and sr_before is not None:
+            new_date = sr_before.get('preferred_date')
+            new_time = sr_before.get('preferred_time')
+            if 'preferred_date' in data:
+                raw_date = (data.get('preferred_date') or '').strip()
+                new_date = parse_preferred_date(raw_date) if raw_date else None
+                if raw_date and not new_date:
+                    cursor.close()
+                    conn.close()
+                    return jsonify({'error': 'Choose a valid date.'}), 400
+            if 'preferred_time' in data:
+                new_time = sanitize_text(data.get('preferred_time'), 32) or None
+            if new_date != sr_before.get('preferred_date') or (new_time or None) != (sr_before.get('preferred_time') or None):
+                cursor.execute(
+                    "UPDATE service_requests SET preferred_date = %s, preferred_time = %s, updated_at = CURRENT_TIMESTAMP WHERE legacy_request_id = %s",
+                    (new_date, new_time, request_id)
+                )
+                when = new_date.strftime('%a %d %b %Y') if new_date else 'no date'
+                activity.append(('schedule', f"Rescheduled to {when}{(' at ' + new_time) if new_time else ''}."))
+
+        if updates or activity:
             updates.append('updated_at = CURRENT_TIMESTAMP')
             set_clause = ', '.join(updates)
             cursor.execute(f"UPDATE requests SET {set_clause} WHERE id = %s", (*params, request_id))
@@ -11174,6 +11336,10 @@ def admin_request_detail(request_id):
             # If status didn't change (e.g., same value was submitted) keep previous reference consistent
             previous_status = request_row.get('status') if request_row else previous_status
 
+        note_text = sanitize_text(data.get('add_note'), 4000) if data.get('add_note') else ''
+        if note_text:
+            activity.append(('note', note_text))
+
     cursor.execute(
         "SELECT id, original_filename, stored_path, mime_type, file_size_bytes, created_at FROM request_files WHERE request_id = %s",
         (request_id,)
@@ -11183,84 +11349,108 @@ def admin_request_detail(request_id):
         created = attachment.get('created_at')
         if isinstance(created, datetime):
             attachment['created_at'] = created.isoformat()
-        stored_path = (attachment.get('stored_path') or '').strip()
-        if stored_path.startswith(('http://', 'https://')):
-            attachment['remote_url'] = stored_path
-            attachment['absolute_path'] = None
-        else:
-            normalized_path = os.path.normpath(stored_path).replace('\\', '/').lstrip('/')
-            if normalized_path and not normalized_path.startswith('..'):
-                absolute_path = safe_join(app.static_folder, normalized_path)
-            else:
-                absolute_path = None
-            if absolute_path and os.path.isfile(absolute_path):
-                attachment['absolute_path'] = absolute_path
-            else:
-                attachment['absolute_path'] = None
-            attachment['remote_url'] = ''
+        stored_path = (attachment.pop('stored_path', None) or '').strip()
+        attachment['remote_url'] = stored_path if stored_path.startswith(('http://', 'https://')) else ''
     cursor.close()
     conn.close()
 
     status_notification = None
     quote_ready_notification = None
     if request.method == 'PATCH' and status_changed and request_row:
-        # Check if transitioning from survey_needed to pending with price > 0
-        new_status = request_row.get('status', '').lower()
+        new_status = (request_row.get('status') or '').lower()
+        # Survey done → quote: when a survey request moves on with a price, the customer gets the quote email.
+        quote_amount = new_total_cost
+        if quote_amount is None and previous_status == 'survey_needed':
+            current_sr = fetch_service_request_detail(request_id) or {}
+            quote_amount = normalize_price_value(current_sr.get('total_price'))
         is_survey_to_pending = (
             previous_status == 'survey_needed' and
             new_status in ('pending', 'in_progress') and
-            new_total_cost is not None and
-            new_total_cost > 0
+            quote_amount is not None and
+            quote_amount > 0
         )
-        if is_survey_to_pending:
+        status_text = f"Status changed from {get_status_label(previous_status)} to {get_status_label(new_status)}"
+        if not notify_customer:
+            status_notification = {'admin_sent': False, 'user_sent': False, 'skipped': True}
+            activity.insert(0, ('status', status_text + ' (no email sent).'))
+        elif is_survey_to_pending:
             try:
-                quote_ready_notification = send_quote_ready_notification(request_row, new_total_cost)
+                quote_ready_notification = send_quote_ready_notification(request_row, quote_amount)
             except Exception:
                 app.logger.exception('Failed to send quote ready notification for request %s', request_id)
                 quote_ready_notification = {'user_sent': False}
+            sent = bool((quote_ready_notification or {}).get('user_sent'))
+            activity.insert(0, ('status', status_text + (f" · quote of {_format_money(quote_amount)} emailed to the customer." if sent else ' · quote email could not be sent.')))
         else:
             try:
                 status_notification = send_status_update_notifications(request_row, previous_status)
             except Exception:
                 app.logger.exception('Failed to dispatch status update notifications for request %s', request_id)
                 status_notification = {'admin_sent': False, 'user_sent': False}
+            sent = bool((status_notification or {}).get('user_sent'))
+            activity.insert(0, ('status', status_text + (' · customer emailed.' if sent else '.')))
         try:
             sync_service_request_status(request_id, request_row.get('status'))
         except Exception:
             app.logger.exception('Failed to sync service request status for %s', request_id)
 
+    for kind, message in activity:
+        log_request_activity(request_id, kind, message)
+
     detail = generate_request_context(request_row)
     detail['admin_notes'] = request_row.get('admin_notes')
     detail['attachments'] = attachments
+    for stamp_key in ('created_at', 'updated_at'):
+        stamp = request_row.get(stamp_key)
+        detail[f'{stamp_key}_iso'] = stamp.isoformat() if isinstance(stamp, datetime) else None
     detail['metadata'] = detail.get('metadata') or {}
     detail['service_flow'] = detail.get('service_flow') or detail['metadata'].get('service_flow')
-    detail['service_request'] = fetch_service_request_detail(request_id)
+    service_request = fetch_service_request_detail(request_id)
+    detail['service_request'] = service_request
 
-    if detail['service_request']:
-        detail['payment_type'] = detail['service_request'].get('payment_type')
-        detail['is_paid'] = bool(detail['service_request'].get('is_paid'))
-        detail['payment_status_label'] = detail['service_request'].get('payment_status_label')
-        detail['payment_badge'] = detail['service_request'].get('payment_badge')
-        detail['amount_due'] = detail['service_request'].get('total_price')
+    if service_request:
+        detail['payment_type'] = service_request.get('payment_type')
+        detail['payment_method'] = service_request.get('payment_method')
+        detail['is_paid'] = bool(service_request.get('is_paid'))
+        detail['payment_status_label'] = service_request.get('payment_status_label')
+        detail['payment_badge'] = service_request.get('payment_badge')
+        detail['amount_due'] = service_request.get('total_price')
+        detail['service_date'] = service_request.get('preferred_date')
+        detail['service_time'] = service_request.get('preferred_time')
+        detail['address'] = service_request.get('address')
     else:
         detail['payment_type'] = ''
+        detail['payment_method'] = ''
         detail['is_paid'] = False
         detail['payment_status_label'] = '—'
         detail['payment_badge'] = 'na'
         detail['amount_due'] = None
+        detail['service_date'] = None
+        detail['service_time'] = None
+        detail['address'] = None
 
     travel_summary = {}
     if detail['service_flow'] and isinstance(detail['service_flow'], dict):
-        travel_summary = detail['service_flow'].get('travel') or {}
-    if detail['service_request']:
-        travel_summary = travel_summary or {}
-        travel_summary.setdefault('travel_fee', detail['service_request'].get('travel_fee'))
-        travel_summary.setdefault('distance_miles', detail['service_request'].get('distance_miles'))
-        travel_summary.setdefault('travel_time_minutes', detail['service_request'].get('travel_time_minutes'))
-        travel_summary.setdefault('pricing_method', detail['service_request'].get('pricing_method'))
-        travel_summary.setdefault('base_id', detail['service_request'].get('assigned_base_id'))
-        travel_summary.setdefault('base_name', detail['service_request'].get('assigned_base_name'))
+        travel_summary = dict(detail['service_flow'].get('travel') or {})
+    if service_request:
+        # The service_requests row is what the booking was saved (and is charged) with.
+        for key, sr_key in (('travel_fee', 'travel_fee'), ('distance_miles', 'distance_miles'),
+                            ('travel_time_minutes', 'travel_time_minutes'), ('pricing_method', 'pricing_method'),
+                            ('base_id', 'assigned_base_id'), ('base_name', 'assigned_base_name')):
+            value = service_request.get(sr_key)
+            if value is not None:
+                travel_summary[key] = normalize_price_value(value) if key in ('travel_fee', 'distance_miles') else value
+            else:
+                travel_summary.setdefault(key, None)
     detail['travel'] = travel_summary
+
+    detail['contract'] = fetch_contract_for_request(request_id)
+    detail['transactions'] = fetch_transactions_for_request(request_id, (service_request or {}).get('id'))
+    detail['customer_history'] = fetch_customer_history(request_row)
+    detail['activity'] = fetch_request_activity(request_id)
+    linked_id = (detail['metadata'] or {}).get('linked_request_id')
+    detail['linked_request'] = {'id': linked_id, 'ref_id': (detail['metadata'] or {}).get('linked_reference')} if linked_id else None
+    detail['payment_methods'] = ADMIN_PAYMENT_METHODS
 
     detail['status_label'] = get_status_label(detail.get('status'))
     detail['previous_status'] = previous_status
@@ -11270,6 +11460,403 @@ def admin_request_detail(request_id):
     detail['quote_ready_notification'] = quote_ready_notification
     detail['total_cost_updated'] = total_cost_updated
     return jsonify(detail)
+
+
+def _json_safe_row(row):
+    for key, value in list(row.items()):
+        if isinstance(value, datetime):
+            row[key] = value.isoformat()
+        elif isinstance(value, date):
+            row[key] = value.isoformat()
+        elif isinstance(value, Decimal):
+            row[key] = float(value)
+    return row
+
+
+def fetch_contract_for_request(request_id):
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        try:
+            cursor.execute(
+                """SELECT id, frequency, service_day, preferred_time, next_service_date, status, reminder_enabled,
+                          signer_name, terms_agreed, created_at
+                   FROM contracts WHERE request_id = %s ORDER BY id DESC LIMIT 1""",
+                (request_id,)
+            )
+            row = cursor.fetchone()
+        finally:
+            cursor.close()
+            conn.close()
+    except Exception:
+        app.logger.exception('Could not load contract for request %s', request_id)
+        return None
+    if not row:
+        return None
+    row = _json_safe_row(dict(row))
+    row['frequency_label'] = format_contract_frequency_label(row.get('frequency')) or (row.get('frequency') or '')
+    row['reminder_enabled'] = bool(row.get('reminder_enabled'))
+    row['terms_agreed'] = bool(row.get('terms_agreed'))
+    return row
+
+
+def fetch_transactions_for_request(request_id, service_request_id=None):
+    try:
+        ensure_payment_tables()
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        try:
+            cursor.execute(
+                """SELECT id, provider, status, amount_total, currency, checkout_session_id, payment_intent_id,
+                          refund_status, refunded_at, created_at, updated_at
+                   FROM payment_transactions
+                   WHERE request_id = %s OR (%s IS NOT NULL AND service_request_id = %s)
+                   ORDER BY created_at DESC LIMIT 20""",
+                (request_id, service_request_id, service_request_id)
+            )
+            rows = cursor.fetchall() or []
+        finally:
+            cursor.close()
+            conn.close()
+    except Exception:
+        app.logger.exception('Could not load transactions for request %s', request_id)
+        return []
+    return [_json_safe_row(dict(row)) for row in rows]
+
+
+def fetch_customer_history(request_row, limit=25):
+    """Other requests from the same customer (matched on email, or phone when there is no email)."""
+    email = (request_row.get('email') or '').strip().lower()
+    phone_digits = re.sub(r'\D', '', request_row.get('phone') or '')
+    if not email and len(phone_digits) < 7:
+        return []
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        try:
+            cursor.execute(
+                f"""SELECT r.id, r.ref_id, r.request_type, r.service_name, r.job_position, r.status, r.created_at,
+                           sr.preferred_date AS service_date, sr.total_price AS amount, sr.is_paid
+                    FROM requests r
+                    LEFT JOIN service_requests sr ON sr.legacy_request_id = r.id
+                    WHERE r.id <> %s
+                      AND COALESCE(r.source, '') <> 'crm_contract_booking'
+                      AND ((%s <> '' AND LOWER(r.email) = %s)
+                           OR (%s <> '' AND regexp_replace(COALESCE(r.phone, ''), '\\D', '', 'g') = %s))
+                    ORDER BY r.created_at DESC
+                    LIMIT %s""",
+                (request_row.get('id'), email, email, phone_digits if len(phone_digits) >= 7 else '',
+                 phone_digits if len(phone_digits) >= 7 else '', limit)
+            )
+            rows = cursor.fetchall() or []
+        finally:
+            cursor.close()
+            conn.close()
+    except Exception:
+        app.logger.exception('Could not load customer history for request %s', request_row.get('id'))
+        return []
+    history = []
+    for row in rows:
+        row = _json_safe_row(dict(row))
+        row['is_paid'] = bool(row.get('is_paid'))
+        row['amount'] = normalize_price_value(row.get('amount'))
+        history.append(row)
+    return history
+
+
+# ── Admin bookings list (server-side filter / search / sort / paging) ─────────
+
+ACTIVE_BOOKING_STATUSES = ('pending', 'in_progress', 'survey_needed')
+_PAID_SQL = "COALESCE(sr.is_paid::text, '0') IN ('1', 'true')"
+_BOOKING_LIST_FROM = """
+    FROM requests r
+    LEFT JOIN service_requests sr ON sr.legacy_request_id = r.id
+    LEFT JOIN LATERAL (
+        SELECT c.id, c.frequency, c.status, c.next_service_date
+        FROM contracts c WHERE c.request_id = r.id ORDER BY c.id DESC LIMIT 1
+    ) c ON TRUE
+"""
+# The date the job happens: an active contract's next visit once the first one has passed, else the booked date.
+_VISIT_DATE_SQL = """(CASE WHEN c.id IS NOT NULL AND c.status = 'active' AND c.next_service_date IS NOT NULL
+                          AND (sr.preferred_date IS NULL OR c.next_service_date >= sr.preferred_date)
+                          AND (sr.preferred_date IS NULL OR sr.preferred_date < CURRENT_DATE)
+                     THEN c.next_service_date ELSE sr.preferred_date END)"""
+_IS_LEAD_SQL = "COALESCE(r.source, '') = 'crm_contract_booking'"
+_BOOKING_SORTS = {
+    'created': 'r.created_at',
+    'service_date': f'{_VISIT_DATE_SQL}',
+    'name': 'LOWER(r.name)',
+    'amount': 'sr.total_price',
+    'status': "array_position(ARRAY['survey_needed','pending','in_progress','completed','cancelled','draft']::text[], r.status::text)",
+    'type': 'r.request_type',
+}
+BOOKING_VIEWS = ('needs_action', 'today', 'upcoming', 'unpaid', 'all', 'drafts')
+
+
+def _booking_view_condition(view):
+    if view == 'needs_action':
+        # New bookings/enquiries to confirm, surveys to quote, and confirmed jobs whose date has passed.
+        return (f"(NOT {_IS_LEAD_SQL} AND (r.status IN ('pending', 'survey_needed') "
+                f"OR (r.status = 'in_progress' AND r.request_type = 'service' AND c.id IS NULL "
+                f"AND sr.preferred_date IS NOT NULL AND sr.preferred_date < CURRENT_DATE)))")
+    if view == 'today':
+        return f"(r.status IN ('pending', 'in_progress', 'survey_needed') AND {_VISIT_DATE_SQL} = CURRENT_DATE)"
+    if view == 'upcoming':
+        return f"(r.status IN ('pending', 'in_progress', 'survey_needed') AND {_VISIT_DATE_SQL} > CURRENT_DATE)"
+    if view == 'unpaid':
+        return (f"(r.request_type = 'service' AND r.status IN ('pending', 'in_progress', 'completed') "
+                f"AND sr.total_price > 0 AND NOT {_PAID_SQL})")
+    if view == 'drafts':
+        return "(r.status = 'draft')"
+    return "(r.status <> 'draft')"
+
+
+def _build_booking_filters(args):
+    """WHERE clause + params for the bookings list / export from query args."""
+    clauses = []
+    params = []
+    view = (args.get('view') or 'all').strip().lower()
+    if view not in BOOKING_VIEWS:
+        view = 'all'
+    clauses.append(_booking_view_condition(view))
+
+    status = (args.get('status') or '').strip().lower()
+    if status in REQUEST_STATUSES:
+        clauses.append('r.status = %s')
+        params.append(status)
+
+    rtype = (args.get('type') or '').strip().lower()
+    if rtype == 'contract':
+        clauses.append('c.id IS NOT NULL')
+    elif rtype == 'one_off':
+        clauses.append("r.request_type = 'service' AND c.id IS NULL")
+    elif rtype in ('service', 'job'):
+        clauses.append('r.request_type = %s')
+        params.append(rtype)
+    elif rtype == 'general':
+        clauses.append(f"r.request_type = 'general' AND NOT {_IS_LEAD_SQL}")
+    elif rtype == 'lead':
+        clauses.append(_IS_LEAD_SQL)
+
+    payment = (args.get('payment') or '').strip().lower()
+    if payment == 'paid':
+        clauses.append(_PAID_SQL)
+    elif payment == 'unpaid':
+        clauses.append(f"r.request_type = 'service' AND NOT {_PAID_SQL}")
+
+    date_from = parse_preferred_date((args.get('date_from') or '').strip())
+    date_to = parse_preferred_date((args.get('date_to') or '').strip())
+    if date_from:
+        clauses.append(f'{_VISIT_DATE_SQL} >= %s')
+        params.append(date_from)
+    if date_to:
+        clauses.append(f'{_VISIT_DATE_SQL} <= %s')
+        params.append(date_to)
+
+    query = (args.get('q') or '').strip()[:100]
+    if query:
+        like = f"%{query.lower()}%"
+        digits = re.sub(r'\D', '', query)
+        search_parts = [
+            "LOWER(COALESCE(r.name, '')) LIKE %s", "LOWER(COALESCE(r.email, '')) LIKE %s",
+            "LOWER(COALESCE(r.ref_id, '')) LIKE %s", "LOWER(COALESCE(r.service_name, '')) LIKE %s",
+            "LOWER(COALESCE(r.job_position, '')) LIKE %s", "LOWER(COALESCE(sr.address, '')) LIKE %s",
+        ]
+        params.extend([like] * len(search_parts))
+        if len(digits) >= 4:
+            search_parts.append("regexp_replace(COALESCE(r.phone, ''), '\\D', '', 'g') LIKE %s")
+            params.append(f"%{digits}%")
+        if query.isdigit():
+            search_parts.append('r.id = %s')
+            params.append(int(query))
+        clauses.append('(' + ' OR '.join(search_parts) + ')')
+    return view, ' AND '.join(clauses) if clauses else 'TRUE', params
+
+
+def _booking_order_clause(args, view):
+    sort = (args.get('sort') or '').strip().lower()
+    direction = (args.get('dir') or '').strip().lower()
+    if sort not in _BOOKING_SORTS:
+        sort = 'service_date' if view in ('today', 'upcoming') else 'created'
+    if direction not in ('asc', 'desc'):
+        if sort in ('name', 'status', 'type'):
+            direction = 'asc'
+        elif sort == 'service_date':
+            direction = 'asc' if view in ('today', 'upcoming', 'needs_action') else 'desc'
+        else:
+            direction = 'desc'
+    order = f"{_BOOKING_SORTS[sort]} {direction.upper()} NULLS LAST"
+    if sort == 'service_date':
+        order += f", sr.preferred_time {direction.upper()} NULLS LAST"
+    return sort, direction, order + ', r.id DESC'
+
+
+def _booking_row_payload(row):
+    item = _json_safe_row(dict(row))
+    item['is_contract'] = bool(item.get('contract_id'))
+    item['is_lead'] = (item.get('source') or '') == 'crm_contract_booking'
+    item['has_notes'] = bool((item.pop('admin_notes', None) or '').strip())
+    item['email_sent_admin'] = bool(item.get('email_sent_admin'))
+    item['email_sent_user'] = bool(item.get('email_sent_user'))
+    if (item.get('request_type') or '').lower() == 'service':
+        item['amount_due'] = normalize_price_value(item.get('amount_due'))
+        raw_type = item.get('payment_type')
+        source = (item.get('source') or '').lower()
+        if raw_type is None and 'stripe' in source:
+            item['payment_type'] = 'stripe'
+            item['payment_method'] = 'stripe'
+            item['is_paid'] = source == 'stripe_checkout_paid'
+        else:
+            item['payment_type'] = normalize_stored_payment_type(raw_type)
+            item['payment_method'] = payment_method_key(raw_type)
+            item['is_paid'] = bool(item.get('is_paid'))
+        item['payment_status_label'] = resolve_payment_status_label(item['payment_type'], item['is_paid'])
+        item['payment_badge'] = resolve_payment_badge(item['payment_type'], item['is_paid'])
+    else:
+        item['amount_due'] = None
+        item['payment_type'] = ''
+        item['payment_method'] = ''
+        item['is_paid'] = False
+        item['payment_status_label'] = '—'
+        item['payment_badge'] = 'na'
+    item['contract_frequency_label'] = format_contract_frequency_label(item.get('contract_frequency')) if item['is_contract'] else ''
+    return item
+
+
+_BOOKING_SELECT = f"""
+    SELECT r.id, r.request_type, r.name, r.email, r.phone, r.subject, r.service_name, r.job_position,
+           r.ref_id, r.status, r.source, r.created_at, r.updated_at, r.email_sent_admin, r.email_sent_user, r.admin_notes,
+           sr.total_price AS amount_due, sr.payment_type, sr.is_paid, sr.address, sr.preferred_date,
+           sr.preferred_time AS service_time, sr.assigned_base_name AS base_name, sr.travel_fee,
+           {_VISIT_DATE_SQL} AS service_date,
+           c.id AS contract_id, c.frequency AS contract_frequency, c.status AS contract_status, c.next_service_date
+"""
+
+
+def booking_list_counts(cursor):
+    """Counts for the view tabs and the status strip (whole database, not just the current page)."""
+    selects = ', '.join(
+        f"COUNT(*) FILTER (WHERE {_booking_view_condition(view)}) AS {view}" for view in BOOKING_VIEWS
+    )
+    status_selects = ', '.join(
+        f"COUNT(*) FILTER (WHERE r.status = '{status}') AS status_{status}" for status in sorted(REQUEST_STATUSES)
+    )
+    cursor.execute(f"SELECT {selects}, {status_selects}, "
+                   f"COUNT(*) FILTER (WHERE r.created_at::date = CURRENT_DATE) AS created_today "
+                   f"{_BOOKING_LIST_FROM}")
+    row = cursor.fetchone() or {}
+    views = {view: int(row.get(view) or 0) for view in BOOKING_VIEWS}
+    statuses = {status: int(row.get(f'status_{status}') or 0) for status in REQUEST_STATUSES}
+    return {'views': views, 'statuses': statuses, 'created_today': int(row.get('created_today') or 0)}
+
+
+@app.route('/admin/api/bookings', methods=['GET'])
+@admin_login_required
+def admin_bookings_list():
+    """Paged booking/enquiry list for the admin CRM.
+
+    Query: view (needs_action|today|upcoming|unpaid|all|drafts), status, type (service|one_off|contract|job|general|lead),
+    payment (paid|unpaid), q, date_from, date_to (service date, YYYY-MM-DD), sort (created|service_date|name|amount|status|type),
+    dir (asc|desc), page, per_page.
+    """
+    ensure_travel_tables()
+    try:
+        move_stale_stripe_pending_requests_to_draft()
+        move_stale_inperson_pending_requests_to_draft()
+    except Exception:
+        app.logger.exception('Stale request housekeeping failed')
+    try:
+        page = max(1, int(request.args.get('page', 1)))
+    except (TypeError, ValueError):
+        page = 1
+    try:
+        per_page = max(5, min(int(request.args.get('per_page', 25)), 200))
+    except (TypeError, ValueError):
+        per_page = 25
+
+    view, where_sql, params = _build_booking_filters(request.args)
+    sort, direction, order_sql = _booking_order_clause(request.args, view)
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute(f"SELECT COUNT(*) AS total, COALESCE(SUM(sr.total_price), 0) AS amount_total {_BOOKING_LIST_FROM} WHERE {where_sql}", params)
+        totals = cursor.fetchone() or {}
+        total = int(totals.get('total') or 0)
+        pages = max(1, math.ceil(total / per_page))
+        page = min(page, pages)
+        cursor.execute(
+            f"{_BOOKING_SELECT} {_BOOKING_LIST_FROM} WHERE {where_sql} ORDER BY {order_sql} LIMIT %s OFFSET %s",
+            (*params, per_page, (page - 1) * per_page)
+        )
+        rows = [_booking_row_payload(row) for row in (cursor.fetchall() or [])]
+        counts = booking_list_counts(cursor)
+    finally:
+        cursor.close()
+        conn.close()
+
+    return jsonify({
+        'rows': rows,
+        'total': total,
+        'amount_total': normalize_price_value(totals.get('amount_total')) or 0,
+        'page': page,
+        'pages': pages,
+        'per_page': per_page,
+        'view': view,
+        'sort': sort,
+        'dir': direction,
+        'counts': counts,
+        'today': date.today().isoformat(),
+    })
+
+
+@app.route('/admin/api/bookings/export.csv', methods=['GET'])
+@admin_login_required
+def admin_bookings_export():
+    """CSV of the bookings list with the same filters as /admin/api/bookings (max 10,000 rows)."""
+    import csv
+    from io import StringIO
+
+    view, where_sql, params = _build_booking_filters(request.args)
+    _sort, _direction, order_sql = _booking_order_clause(request.args, view)
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute(f"{_BOOKING_SELECT} {_BOOKING_LIST_FROM} WHERE {where_sql} ORDER BY {order_sql} LIMIT 10000", params)
+        rows = [_booking_row_payload(row) for row in (cursor.fetchall() or [])]
+    finally:
+        cursor.close()
+        conn.close()
+
+    type_labels = {'service': 'Booking', 'job': 'Job application', 'general': 'Enquiry'}
+    buffer = StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(['Reference', 'Received', 'Service date', 'Time', 'Customer', 'Email', 'Phone', 'Address',
+                     'Type', 'Service / position', 'Status', 'Amount (GBP)', 'Paid', 'Payment method', 'Contract', 'Base'])
+
+    def safe(value):
+        # Neutralise spreadsheet formula injection from customer-entered text.
+        text = '' if value is None else str(value)
+        return "'" + text if text[:1] in ('=', '+', '-', '@', '\t', '\r') else text
+
+    for row in rows:
+        kind = 'Contract lead' if row['is_lead'] else ('Contract' if row['is_contract'] else type_labels.get(row.get('request_type'), row.get('request_type') or ''))
+        writer.writerow([
+            safe(row.get('ref_id')), (row.get('created_at') or '')[:16].replace('T', ' '), row.get('service_date') or '',
+            safe(row.get('service_time')), safe(row.get('name')), safe(row.get('email')), safe(row.get('phone')),
+            safe(row.get('address')), kind, safe(row.get('service_name') or row.get('job_position')),
+            get_status_label(row.get('status')),
+            f"{row['amount_due']:.2f}" if isinstance(row.get('amount_due'), (int, float)) else '',
+            ('Yes' if row.get('is_paid') else 'No') if row.get('request_type') == 'service' else '',
+            ADMIN_PAYMENT_METHODS.get(row.get('payment_method'), '') if row.get('request_type') == 'service' else '',
+            row.get('contract_frequency_label') or '', safe(row.get('base_name')),
+        ])
+    filename = f"bookings-{view}-{date.today().isoformat()}.csv"
+    return Response(
+        '﻿' + buffer.getvalue(),
+        mimetype='text/csv',
+        headers={'Content-Disposition': f'attachment; filename="{filename}"', 'Cache-Control': 'no-store'}
+    )
 
 
 @app.route('/admin/api/contracts', methods=['GET'])
@@ -15498,15 +16085,14 @@ def admin_api_analytics_detailed():
     cursor = conn.cursor(dictionary=True)
     cursor.execute(
         """
-            SELECT DATE(updated_at) as date,
-                     SUM(COALESCE(total_price, 0)) as revenue,
+            SELECT {date_sql} as date,
+                     SUM(sr.total_price) as revenue,
                      COUNT(*) as completed_count
-            FROM service_requests
-            WHERE status = 'completed'
-                AND updated_at >= NOW() - (%s * INTERVAL '1 day')
-            GROUP BY DATE(updated_at)
-            ORDER BY date ASC
-            """,
+            {from_sql}
+                AND {date_sql} BETWEEN CURRENT_DATE - (%s - 1) AND CURRENT_DATE
+            GROUP BY 1
+            ORDER BY 1 ASC
+            """.format(date_sql=_REVENUE_DATE, from_sql=_REVENUE_FROM),
         (days,)
     )
     revenue_data = cursor.fetchall()
@@ -15519,22 +16105,13 @@ def admin_api_analytics_detailed():
             'revenue': float(row['revenue'] or 0),
             'completed_count': row['completed_count']
         })
+    _rev = completed_revenue_summary(cursor, days)
+    revenue_stats = {'period_revenue': _rev['period'], 'today_revenue': _rev['today'],
+                     'week_revenue': _rev['week'], 'month_revenue': _rev['month']}
     cursor.execute(
         """
             SELECT 
-                SUM(CASE WHEN updated_at >= NOW() - (%s * INTERVAL '1 day') AND status = 'completed' THEN COALESCE(total_price, 0) ELSE 0 END) as period_revenue,
-                SUM(CASE WHEN DATE(updated_at) = CURRENT_DATE AND status = 'completed' THEN COALESCE(total_price, 0) ELSE 0 END) as today_revenue,
-                SUM(CASE WHEN updated_at >= NOW() - (7 * INTERVAL '1 day') AND status = 'completed' THEN COALESCE(total_price, 0) ELSE 0 END) as week_revenue,
-                SUM(CASE WHEN date_trunc('month', updated_at) = date_trunc('month', CURRENT_DATE) AND status = 'completed' THEN COALESCE(total_price, 0) ELSE 0 END) as month_revenue
-            FROM service_requests
-            """,
-        (days,)
-    )
-    revenue_stats = cursor.fetchone()
-    cursor.execute(
-        """
-            SELECT 
-                (SELECT COUNT(*) FROM analytics WHERE event_type = 'visit' AND created_at >= NOW() - (%s * INTERVAL '1 day')) as visits,
+                (SELECT COUNT(*) FROM analytics WHERE event_type = 'homepage_visit' AND created_at >= NOW() - (%s * INTERVAL '1 day')) as visits,
                 (SELECT COUNT(*) FROM analytics WHERE event_type = 'service_view' AND created_at >= NOW() - (%s * INTERVAL '1 day')) as service_views,
                 (SELECT COUNT(*) FROM service_requests WHERE created_at >= NOW() - (%s * INTERVAL '1 day')) as quote_requests,
                 (SELECT COUNT(*) FROM service_requests WHERE status IN ('in_progress', 'completed') AND created_at >= NOW() - (%s * INTERVAL '1 day')) as confirmed,
@@ -15584,12 +16161,12 @@ def admin_api_analytics_detailed():
     cursor.execute(
         """
             SELECT 
-                EXTRACT(ISODOW FROM updated_at) as day_num,
-                SUM(CASE WHEN status = 'completed' THEN COALESCE(total_price, 0) ELSE 0 END) as revenue
-            FROM service_requests
-            WHERE updated_at >= NOW() - (%s * INTERVAL '1 day')
-            GROUP BY EXTRACT(ISODOW FROM updated_at)
-            """,
+                EXTRACT(ISODOW FROM {date_sql}) as day_num,
+                SUM(sr.total_price) as revenue
+            {from_sql}
+                AND {date_sql} BETWEEN CURRENT_DATE - (%s - 1) AND CURRENT_DATE
+            GROUP BY 1
+            """.format(date_sql=_REVENUE_DATE, from_sql=_REVENUE_FROM),
         (days,)
     )
     day_revenue = {row['day_num']: float(row['revenue'] or 0) for row in cursor.fetchall()}
