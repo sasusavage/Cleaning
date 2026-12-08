@@ -2602,7 +2602,7 @@ def ensure_travel_tables():
         cursor.execute(
             """
                 INSERT INTO settings (id, tomtom_api_key, price_per_minute, extended_price_per_minute, max_service_radius_miles, enable_travel_pricing, ask_for_postcode)
-                VALUES (1, NULL, 0.00, 0.00, 15.00, 0, 0)
+                VALUES (1, NULL, 0.00, 0.00, 15.00, '0', '0')
                 """
         )
 
@@ -2623,7 +2623,7 @@ def ensure_travel_tables():
             ('St. Albans', 'AL1 3LD')
         ]
         cursor.executemany(
-            "INSERT INTO operating_bases (name, postcode, is_active) VALUES (%s, %s, 1)",
+            "INSERT INTO operating_bases (name, postcode, is_active) VALUES (%s, %s, '1')",
             seed_bases
         )
     cursor.execute("ALTER TABLE services ADD COLUMN IF NOT EXISTS pricing_model VARCHAR(20) DEFAULT 'simple'")
@@ -3192,8 +3192,8 @@ def migrate_domestic_to_services():
     description = content.get('intro_body') or 'Regular domestic cleaning service tailored to your home.'
 
     # services.is_active is smallint on this DB — use integer
-    active_val = 1
-    inactive_val = 0
+    active_val = True
+    inactive_val = False
     # is_contract is boolean; service_room_cards.is_active is boolean — use Python bool on pg
     is_contract_val = True
     card_active_val = True
@@ -3991,7 +3991,7 @@ def _seed_default_contract_template():
     cursor = conn.cursor()
     try:
         cursor.execute(
-            "INSERT INTO contract_templates (title, body, is_active) VALUES (%s, %s, 1)",
+            "INSERT INTO contract_templates (title, body, is_active) VALUES (%s, %s, '1')",
             ('Office Cleaning Service Agreement', _OFFICE_CLEANING_CONTRACT_DEFAULT)
         )
         conn.commit()
@@ -4017,7 +4017,7 @@ def save_contract_template(title, body):
             )
         else:
             cursor.execute(
-                "INSERT INTO contract_templates (title, body, is_active) VALUES (%s, %s, 1)",
+                "INSERT INTO contract_templates (title, body, is_active) VALUES (%s, %s, '1')",
                 (title, body)
             )
         conn.commit()
@@ -5496,7 +5496,7 @@ def _dm_merge_domestic_why_cards(cursor):
         extra.append({'title': 'Consistency You Can Rely On', 'description': legacy['continuity_body'].strip(), 'icon': 'check-circle'})
     if not extra:
         return
-    cursor.execute("SELECT id, content_json FROM site_content WHERE section_key = 'why_choose_us' ORDER BY id LIMIT 1")
+    cursor.execute("SELECT section_key, content_json FROM site_content WHERE section_key = 'why_choose_us' LIMIT 1")
     row = cursor.fetchone()
     items = None
     if row and row[1]:
@@ -5511,9 +5511,9 @@ def _dm_merge_domestic_why_cards(cursor):
     merged = [card for card in extra if card['title'].lower() not in titles] + items
     payload = json.dumps({'items': merged})
     if row:
-        cursor.execute("UPDATE site_content SET content_json = %s WHERE id = %s", (payload, row[0]))
+        cursor.execute("UPDATE site_content SET content_json = %s WHERE section_key = %s", (payload, row[0]))
     else:
-        cursor.execute("INSERT INTO site_content (section_key, content_json, is_active) VALUES ('why_choose_us', %s, 1)", (payload,))
+        cursor.execute("INSERT INTO site_content (section_key, content_json, is_active) VALUES ('why_choose_us', %s, '1')", (payload,))
 
 
 _DATA_MIGRATIONS = [
@@ -5547,6 +5547,12 @@ def run_data_migrations():
                 """
             )
             conn.commit()
+            # On a fresh database the tables/columns the fixes touch may not exist yet
+            for ensure in (ensure_travel_tables, ensure_site_content_table, ensure_hero_content_schema):
+                try:
+                    ensure()
+                except Exception:
+                    app.logger.exception('Schema check %s failed before data migrations', ensure.__name__)
             for key, migrate in _DATA_MIGRATIONS:
                 try:
                     # Claiming the key and applying the fix commit together: exactly-once across workers
@@ -6458,6 +6464,8 @@ def ensure_hero_content_schema():
                 """
         )
         # Add all new Slidin GH columns if they don't exist
+        cursor.execute("ALTER TABLE hero_content ADD COLUMN IF NOT EXISTS button_text VARCHAR(100) DEFAULT 'Book Now'")
+        cursor.execute("ALTER TABLE hero_content ADD COLUMN IF NOT EXISTS button_link VARCHAR(255) DEFAULT '#services'")
         cursor.execute("ALTER TABLE hero_content ADD COLUMN IF NOT EXISTS layout_mode VARCHAR(20) DEFAULT 'balenciaga'")
         cursor.execute("ALTER TABLE hero_content ADD COLUMN IF NOT EXISTS media_url TEXT")
         cursor.execute("ALTER TABLE hero_content ADD COLUMN IF NOT EXISTS media_type VARCHAR(10) DEFAULT 'image'")
@@ -6660,7 +6668,7 @@ def ensure_site_content_table():
         })
         cursor = conn.cursor()
         cursor.execute(
-            "INSERT INTO site_content (section_key, content_json, is_active) VALUES (%s, %s, 1) ON CONFLICT (section_key) DO NOTHING",
+            "INSERT INTO site_content (section_key, content_json, is_active) VALUES (%s, %s, '1') ON CONFLICT (section_key) DO NOTHING",
             ('tri_zonal', _tri_zonal_default)
         )
         conn.commit()
@@ -6803,7 +6811,7 @@ def fetch_telegram_settings():
         cursor.close()
         cursor = conn.cursor()
         cursor.execute(
-            "INSERT INTO telegram_settings (id, is_active, notify_email_success, notify_email_error, notify_admin_login, notify_login_failure, notify_error_logs) VALUES (1, 0, 1, 1, 1, 1, 1)"
+            "INSERT INTO telegram_settings (id, is_active, notify_email_success, notify_email_error, notify_admin_login, notify_login_failure, notify_error_logs) VALUES (1, '0', '1', '1', '1', '1', '1')"
         )
         conn.commit()
         cursor.close()
@@ -11892,7 +11900,7 @@ def admin_services_hero_image_api():
     cur3 = conn3.cursor()
     cur3.execute("UPDATE site_content SET content_text=%s, is_active=1, updated_at=CURRENT_TIMESTAMP WHERE section_key='services_hero_bg'", (url,))
     if cur3.rowcount == 0:
-        cur3.execute("INSERT INTO site_content (section_key, content_text, is_active) VALUES ('services_hero_bg', %s, 1)", (url,))
+        cur3.execute("INSERT INTO site_content (section_key, content_text, is_active) VALUES ('services_hero_bg', %s, '1')", (url,))
     conn3.commit()
     cur3.close()
     conn3.close()
@@ -11930,7 +11938,7 @@ def admin_team_photo_api():
             )
             if cursor.rowcount == 0:
                 cursor.execute(
-                    "INSERT INTO site_content (section_key, content_text, is_active) VALUES ('team_photo', %s, 1)",
+                    "INSERT INTO site_content (section_key, content_text, is_active) VALUES ('team_photo', %s, '1')",
                     (new_path,)
                 )
             conn.commit()
