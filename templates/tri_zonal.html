@@ -123,7 +123,7 @@
         /* CTA */
         .tz-cta { background: var(--brand-green-dark); color: #fff; text-align: center; padding: clamp(3rem, 2rem + 3vw, 4.5rem) var(--section-pad-x); }
         .tz-cta h2 { font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem); font-weight: 700; letter-spacing: -0.02em; margin: 0 0 0.5rem; }
-        .tz-cta p { margin: 0 0 1.5rem; color: rgba(255,255,255,0.9); }
+        .tz-cta p { margin: 0 0 1.5rem; color: #fff; }
         .tz-cta .button { background: #fff; border-color: #fff; color: var(--brand-green-dark); }
         .tz-cta .button:hover { background: var(--brand-green-tint); border-color: var(--brand-green-tint); color: var(--brand-green-darker); }
 
@@ -141,6 +141,7 @@
         </a>
     </div>
 
+    <main>
     <!-- Hero with scalable background image -->
     <header class="tz-hero" id="tz-hero">
         {% if hero_bg_url %}
@@ -224,6 +225,7 @@
         <p>Book with {{ company_name }} and experience the {{ tz_title }} difference.</p>
         <a class="button" href="/services">View our services</a>
     </section>
+    </main>
 
     <footer class="tz-footer">
         &copy; {{ company_name }} &middot; <a href="/">Home</a> &middot; <a href="/services">Services</a> &middot; <a href="/tri-zonal">{{ tz_title }}</a>

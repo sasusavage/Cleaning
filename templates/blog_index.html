@@ -128,7 +128,7 @@
                     <p class="blog-card__meta">{{ post.published_at.strftime('%d %B %Y') if post.published_at and post.published_at.strftime is defined else post.published_at }}</p>
                     {% endif %}
                     <div class="blog-card__actions">
-                        <a class="blog-card__link" href="/blog/{{ post.slug }}">Read more<span class="sr-only"> about {{ post.title }}</span> →</a>
+                        <a class="blog-card__link" href="/blog/{{ post.slug }}">Read more<span class="sr-only"> about {{ post.title }}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></a>
                         <button class="blog-share-btn" data-blog-url="/blog/{{ post.slug }}" data-blog-title="{{ post.title }}" aria-label="Share {{ post.title }}" title="Share">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
                         </button>

@@ -44,7 +44,7 @@
             Back to Home
         </a>
     </div>
-    <div class="policy-wrap">
+    <main class="policy-wrap">
         <div class="policy-card">
 {% set _tos = site_settings.get('_terms_content') if site_settings else None %}
 {% if _tos and _tos.strip() %}
@@ -213,6 +213,6 @@
 </div>
 {% endif %}
         </div>
-    </div>
+    </main>
 </body>
 </html>

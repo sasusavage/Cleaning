@@ -48,7 +48,7 @@
         .google-cta__icon { flex-shrink: 0; }
         .google-cta__text strong { display: block; font-size: 0.95rem; font-weight: 700; }
         .google-cta__text span { font-size: 0.8rem; color: #4b5563; }
-        .google-cta__arrow { margin-left: auto; color: #6b7280; font-size: 1.1rem; }
+        .google-cta__arrow { margin-left: auto; display: inline-flex; color: #475569; }
 
         /* Divider */
         .divider { display: flex; align-items: center; gap: 0.75rem; margin: 0 0 1.5rem; color: #6b7280; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
@@ -111,7 +111,7 @@
     </a>
 </nav>
 
-<div class="page">
+<main class="page">
     <div class="card">
         <div class="card__header">
             {% if company_logo_url %}<img src="{{ company_logo_url }}" alt="{{ company_name }}">{% endif %}
@@ -129,7 +129,7 @@
                     <strong>Review us on Google</strong>
                     <span>Opens Google — visible to everyone searching for cleaners</span>
                 </span>
-                <span class="google-cta__arrow">→</span>
+                <span class="google-cta__arrow" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span>
             </a>
 
             <div class="divider">or leave a review on our site</div>
@@ -179,11 +179,11 @@
 
         </div>
     </div>
-</div>
+</main>
 
-<div class="page-footer">
+<footer class="page-footer">
     <a href="{{ url_for('index') }}">{{ company_name }}</a> · Professional Cleaning Services
-</div>
+</footer>
 
 <script>
 (function() {

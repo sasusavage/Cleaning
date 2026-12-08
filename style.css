@@ -4767,7 +4767,7 @@ body {
         transform: none;
     }
 
-    /* Content sits above the gradient */
+    /* Content sits above the overlay */
     .hero__content {
         position: relative;
         z-index: 1;
