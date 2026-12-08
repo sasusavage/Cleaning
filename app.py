@@ -15,6 +15,7 @@ import json
 import re
 import smtplib
 import base64
+import gzip
 import hashlib
 import hmac
 import traceback
@@ -193,6 +194,69 @@ def _add_security_headers(response):
         "base-uri 'self';"
     )
     return response
+
+
+# ── Response compression ─────────────────────────────────────────────────────
+# Text responses (HTML, CSS, JS, JSON) are gzipped when the browser accepts it. The admin
+# dashboard alone is ~100 KB of HTML plus ~300 KB of script/CSS, which shrinks ~5x.
+_GZIP_MIMETYPES = {
+    'text/html', 'text/css', 'text/plain', 'text/csv', 'text/javascript',
+    'application/javascript', 'application/json', 'image/svg+xml', 'application/xml', 'text/xml',
+}
+_GZIP_MIN_BYTES = 1024
+
+
+@app.after_request
+def _gzip_response(response):
+    try:
+        if (response.status_code < 200 or response.status_code >= 300
+                or 'gzip' not in (request.headers.get('Accept-Encoding') or '').lower()
+                or response.headers.get('Content-Encoding')
+                or response.mimetype not in _GZIP_MIMETYPES
+                or response.is_streamed and not response.direct_passthrough):
+            return response
+        if response.direct_passthrough:
+            # Static files are sent as a file wrapper; read them (only small text assets get here).
+            length = response.content_length
+            if length is None or length > 2 * 1024 * 1024:
+                return response
+            response.direct_passthrough = False
+        data = response.get_data()
+        if len(data) < _GZIP_MIN_BYTES:
+            return response
+        compressed = gzip.compress(data, compresslevel=6)
+        response.set_data(compressed)
+        response.headers['Content-Encoding'] = 'gzip'
+        response.headers['Content-Length'] = str(len(compressed))
+        vary = response.headers.get('Vary')
+        if not vary:
+            response.headers['Vary'] = 'Accept-Encoding'
+        elif 'accept-encoding' not in vary.lower():
+            response.headers['Vary'] = f'{vary}, Accept-Encoding'
+        etag, weak = response.get_etag()
+        if etag and not weak:
+            response.set_etag(etag, weak=True)
+    except Exception:
+        app.logger.exception('gzip compression skipped')
+    return response
+
+
+def _compute_admin_asset_version():
+    """Cache-busting token for the admin CSS/JS: changes whenever one of the files changes."""
+    folder = os.path.join(app.root_path, 'static', 'admin')
+    try:
+        stamps = [int(os.path.getmtime(os.path.join(folder, name))) for name in sorted(os.listdir(folder))]
+        return str(max(stamps)) if stamps else '1'
+    except OSError:
+        return '1'
+
+
+ADMIN_ASSET_VERSION = _compute_admin_asset_version()
+
+
+@app.context_processor
+def _inject_admin_asset_version():
+    return {'admin_asset_version': ADMIN_ASSET_VERSION}
 
 
 @app.errorhandler(500)
