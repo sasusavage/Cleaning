@@ -102,6 +102,28 @@ except ImportError:  # cryptography is optional; fallback handlers will be used
 
 app = Flask(__name__, static_folder='.', static_url_path='')
 
+# The static folder is the project root, so only web asset types may be served from it:
+# never source code, templates, logs, caches or dotfiles.
+_PUBLIC_ASSET_EXTENSIONS = {
+    'css', 'js', 'map', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'svg', 'ico', 'bmp',
+    'woff', 'woff2', 'ttf', 'otf', 'eot', 'pdf', 'mp4', 'webm', 'ogg', 'mp3', 'webmanifest',
+}
+_PRIVATE_PATH_PREFIXES = ('templates/', 'logs/', '__pycache__/', 'venv/', '.venv/', 'node_modules/', 'static/uploads/requests/')
+
+
+@app.before_request
+def _block_non_asset_static_files():
+    if request.endpoint != 'static':
+        return None
+    filename = ((request.view_args or {}).get('filename') or '').replace('\\', '/').lstrip('/')
+    parts = [p for p in filename.split('/') if p]
+    extension = filename.rsplit('.', 1)[-1].lower() if '.' in (parts[-1] if parts else '') else ''
+    if (not parts or any(p.startswith('.') for p in parts)
+            or filename.lower().startswith(_PRIVATE_PATH_PREFIXES)
+            or extension not in _PUBLIC_ASSET_EXTENSIONS):
+        abort(404)
+    return None
+
 from werkzeug.middleware.proxy_fix import ProxyFix
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
