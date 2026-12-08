@@ -30,7 +30,7 @@
                                         {% if logo_url %}
                                         <img src="{{ logo_url }}" alt="Done-Well Cleaning" width="120" border="0" style="display: block; margin-bottom: 6px; max-height: 60px; width: auto; max-width: 140px;">
                                         {% endif %}
-                                        <h1 style="margin: 0 0 4px; font-size: 20px; font-weight: 700; color: #ffffff; background-color: #1a5ba8;">🔔 New {{ request.request_type|capitalize }} Request</h1>
+                                        <h1 style="margin: 0 0 4px; font-size: 20px; font-weight: 700; color: #ffffff; background-color: #1a5ba8;">🔔 {% if request.request_type == 'job' %}New Job Application{% else %}New {{ request.request_type|capitalize }} Request{% endif %}</h1>
                                         <p style="margin: 0; font-size: 13px; color: #ffffff; opacity: 0.85; background-color: #1a5ba8;">Submitted {{ request.created_at }}</p>
                                     </td>
                                     <td align="right" style="vertical-align: middle; background-color: #1a5ba8;">
@@ -126,7 +126,7 @@
                             <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 20px; background-color: #f9fafb; border-radius: 10px; border: 1px solid #e5e7eb;">
                                 <tr>
                                     <td style="padding: 18px 20px; background-color: #f9fafb;">
-                                        <h3 style="margin: 0 0 12px; font-size: 12px; font-weight: 700; color: #374151; text-transform: uppercase; letter-spacing: 0.6px; background-color: #f9fafb;">👤 Customer Details</h3>
+                                        <h3 style="margin: 0 0 12px; font-size: 12px; font-weight: 700; color: #374151; text-transform: uppercase; letter-spacing: 0.6px; background-color: #f9fafb;">👤 {% if request.request_type == 'job' %}Applicant Details{% else %}Customer Details{% endif %}</h3>
                                         <table width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size: 14px; background-color: #f9fafb;">
                                             <tr>
                                                 <td style="padding: 6px 0; color: #6b7280; width: 110px; background-color: #f9fafb;">Name</td>
@@ -153,7 +153,7 @@
                             <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 20px; background-color: #f9fafb; border-radius: 10px; border: 1px solid #e5e7eb;">
                                 <tr>
                                     <td style="padding: 18px 20px; background-color: #f9fafb;">
-                                        <h3 style="margin: 0 0 12px; font-size: 12px; font-weight: 700; color: #374151; text-transform: uppercase; letter-spacing: 0.6px; background-color: #f9fafb;">📋 Booking Info</h3>
+                                        <h3 style="margin: 0 0 12px; font-size: 12px; font-weight: 700; color: #374151; text-transform: uppercase; letter-spacing: 0.6px; background-color: #f9fafb;">📋 {% if request.request_type == 'job' %}Application{% else %}Booking Info{% endif %}</h3>
                                         <table width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size: 14px; background-color: #f9fafb;">
                                             {% if request.service_name %}
                                             <tr>
@@ -267,8 +267,23 @@
                             <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 20px; background-color: #fffbeb; border-radius: 10px; border: 1px solid #fcd34d;">
                                 <tr>
                                     <td style="padding: 16px 20px; background-color: #fffbeb;">
-                                        <p style="margin: 0 0 6px; font-size: 12px; color: #92400e; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; background-color: #fffbeb;">💬 Customer Message</p>
+                                        <p style="margin: 0 0 6px; font-size: 12px; color: #92400e; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; background-color: #fffbeb;">💬 {% if request.request_type == 'job' %}Application Summary{% else %}Customer Message{% endif %}</p>
                                         <p style="margin: 0; font-size: 14px; color: #92400e; line-height: 1.6; white-space: pre-wrap; background-color: #fffbeb;">{{ customer_message }}</p>
+                                    </td>
+                                </tr>
+                            </table>
+                            {% endif %}
+
+                            {% if request.request_type == 'job' and attachments %}
+                            <!-- Application files -->
+                            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 20px; background-color: #f9fafb; border-radius: 10px; border: 1px solid #e5e7eb;">
+                                <tr>
+                                    <td style="padding: 16px 20px; background-color: #f9fafb;">
+                                        <p style="margin: 0 0 8px; font-size: 12px; color: #374151; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; background-color: #f9fafb;">Files attached to this email</p>
+                                        {% for file in attachments %}
+                                        <p style="margin: 0 0 4px; font-size: 14px; color: #1f2937; background-color: #f9fafb;">{{ file.filename }}{% if file.file_size_bytes %} ({{ '%.0f'|format((file.file_size_bytes or 0) / 1024) }} KB){% endif %}</p>
+                                        {% endfor %}
+                                        <p style="margin: 8px 0 0; font-size: 12px; color: #6b7280; background-color: #f9fafb;">They are also saved with the application in the admin dashboard (Requests).</p>
                                     </td>
                                 </tr>
                             </table>

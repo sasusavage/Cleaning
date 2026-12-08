@@ -1,0 +1,1117 @@
+{#
+  Careers: the three ways to apply, shared by the homepage (#careers) and /jobs/<id>.
+    1. Apply online         -> #full-application-modal  -> POST /api/apply-job-full (JSON or multipart with CV)
+    2. Download the form    -> static/documents/done-well-job-application-form-fillable.pdf
+    3. Upload completed form -> #job-upload-modal       -> POST /api/apply-job-upload
+  Any element with data-job="<job title>" opens the chooser for that job; add
+  data-job-open="online" or "upload" to go straight to that form.
+  Expects `job_positions` (list of {id, title, ...}) in the template context.
+#}
+{% set _careers_jobs = job_positions if job_positions is defined and job_positions else [] %}
+{% set _careers_email = 'info@done-wellcleaninglimited.org' %}
+{% set _careers_form_pdf = url_for('static', filename='static/documents/done-well-job-application-form-fillable.pdf') %}
+{% macro position_options() -%}
+    <option value="">Choose a position</option>
+    {% for job in _careers_jobs %}<option value="{{ job.title }}">{{ job.title }}</option>
+    {% endfor %}<option value="__other">Other / general application</option>
+{%- endmacro %}
+
+<style>
+#job-modal [hidden], #full-application-modal [hidden], #job-upload-modal [hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.careers-apply-options { display: grid; gap: 0.75rem; margin-top: 0.25rem; }
+.careers-apply-option { display: flex; gap: 0.9rem; align-items: flex-start; width: 100%; text-align: left; padding: 1rem 1.1rem; border: 1px solid rgba(15,23,42,0.12); border-radius: 14px; background: #fff; color: #0b0c10; text-decoration: none; cursor: pointer; font: inherit; transition: border-color 0.15s, background 0.15s; }
+.careers-apply-option:hover, .careers-apply-option:focus-visible { border-color: #16a34a; background: #f6fbf7; outline: none; }
+.careers-apply-option:focus-visible { box-shadow: 0 0 0 3px rgba(22,163,74,0.25); }
+.careers-apply-option__icon { flex: 0 0 auto; width: 38px; height: 38px; border-radius: 10px; background: #ecfdf3; color: #15803d; display: flex; align-items: center; justify-content: center; }
+.careers-apply-option--primary .careers-apply-option__icon { background: #16a34a; color: #fff; }
+.careers-apply-option__title { display: block; font-weight: 700; font-size: 0.98rem; margin-bottom: 0.2rem; }
+.careers-apply-option__desc { display: block; font-size: 0.85rem; color: #465063; line-height: 1.5; }
+.careers-apply-contact { font-size: 0.82rem; color: #465063; line-height: 1.6; margin: 1.1rem 0 0; }
+.careers-apply-contact a { color: #15803d; font-weight: 600; }
+
+.faf-section { margin: 0 0 2rem; padding: 0 0 1.5rem; border: 0; border-bottom: 1px solid rgba(15,23,42,0.08); min-width: 0; }
+.faf-section:last-of-type { border-bottom: none; padding-bottom: 0; }
+.faf-section__title { color: #15803d; font-size: 1.05rem; font-weight: 700; margin: 0 0 1rem; padding: 0; text-transform: none; letter-spacing: 0; }
+.faf-subheading { font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #1e293b; margin: 0 0 0.6rem; padding: 0; }
+.faf-hint { font-size: 0.82rem; color: #5b6475; margin: -0.25rem 0 1rem; line-height: 1.6; }
+.faf-question { display: block; margin: 0 0 0.5rem; padding: 0; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; font-size: 0.75rem; color: #465063; }
+.faf-group { border: 0; margin: 0 0 1.25rem; padding: 0; min-width: 0; }
+.faf-choice-group { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; }
+.faf-choice { display: flex; align-items: center; gap: 0.45rem; font-weight: 500; text-transform: none; letter-spacing: 0; font-size: 0.9rem; color: #374151; cursor: pointer; min-height: 32px; }
+.faf-choice input { width: 18px; height: 18px; padding: 0; margin: 0; accent-color: #16a34a; flex: 0 0 auto; }
+.faf-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+.faf-row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 1rem; }
+.faf-row2 > *, .faf-row3 > * { min-width: 0; }
+.faf-req { color: #b91c1c; margin-left: 2px; }
+#full-application-form .form-row, #job-upload-form .form-row { margin-bottom: 1.1rem; }
+#full-application-form input[type="text"], #full-application-form input[type="email"], #full-application-form input[type="tel"], #full-application-form textarea, #full-application-form select,
+#job-upload-form input[type="text"], #job-upload-form input[type="email"], #job-upload-form input[type="tel"], #job-upload-form textarea, #job-upload-form select { width: 100%; }
+.faf-grid-wrap { overflow-x: auto; margin-bottom: 1rem; }
+.faf-grid-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.faf-grid-table th, .faf-grid-table td { border: 1px solid rgba(15,23,42,0.1); padding: 0.45rem; text-align: center; }
+.faf-grid-table th:first-child, .faf-grid-table td:first-child { text-align: left; }
+.faf-grid-table thead th { background: #1a2b4a; color: #fff; font-weight: 600; }
+.faf-grid-table tbody th { font-weight: 500; color: #374151; background: #fff; }
+.faf-grid-table input[type="checkbox"] { width: 20px; height: 20px; accent-color: #16a34a; }
+.faf-qual-table td input { width: 100%; padding: 0.5rem; font-size: 0.85rem; min-width: 7rem; }
+.faf-employer { padding: 1rem 1rem 0.25rem; background: #f8fafc; border-radius: 10px; margin: 0 0 1rem; border: 0; min-width: 0; }
+.faf-other-input { margin-top: 0.6rem; }
+.faf-err { font-size: 0.8rem; color: #b91c1c; margin-top: 0.35rem; display: none; line-height: 1.5; }
+.faf-err.show { display: block; }
+#full-application-form [aria-invalid="true"]:not(fieldset), #job-upload-form [aria-invalid="true"]:not(fieldset) { border-color: #dc2626 !important; box-shadow: 0 0 0 3px rgba(220,38,38,0.12); }
+.faf-group[aria-invalid="true"] .faf-choice-group { outline: 1px solid #dc2626; outline-offset: 6px; border-radius: 6px; }
+#faf-sig-wrap { position: relative; border: 1.5px dashed #94a3b8; border-radius: 10px; background: #fff; overflow: hidden; max-width: 420px; }
+#faf-sig-wrap.active { border-style: solid; border-color: #16a34a; }
+#faf-sig-wrap.error { border-color: #dc2626; border-style: solid; }
+#faf-signature-pad { display: block; width: 100%; height: 150px; cursor: crosshair; touch-action: none; }
+#faf-sig-placeholder { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; gap: 0.3rem; color: #6b7280; font-size: 0.82rem; }
+.faf-sig-actions { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin-top: 0.5rem; }
+.faf-linkbtn { font: inherit; font-size: 0.82rem; color: #15803d; background: none; border: none; cursor: pointer; padding: 0.25rem 0; text-decoration: underline; font-weight: 600; }
+#faf-typed-sig { display: none; max-width: 420px; padding: 1.1rem 1rem; border: 1.5px solid #16a34a; border-radius: 10px; background: #fff; font-family: 'Brush Script MT', 'Segoe Script', cursive; font-size: 1.6rem; color: #1a2b4a; min-height: 70px; }
+.faf-confirm { display: flex; gap: 0.6rem; align-items: flex-start; font-weight: 500; text-transform: none; letter-spacing: 0; font-size: 0.9rem; color: #374151; line-height: 1.5; margin-top: 1.1rem; cursor: pointer; }
+.faf-confirm input { width: 20px; height: 20px; margin: 0.1rem 0 0; flex: 0 0 auto; accent-color: #16a34a; }
+.faf-confirm a { color: #15803d; font-weight: 600; }
+.faf-file-list { list-style: none; margin: 0.5rem 0 0; padding: 0; font-size: 0.85rem; color: #374151; }
+.faf-file-list li { padding: 0.25rem 0; }
+.faf-submit { width: 100%; justify-content: center; }
+.faf-submit[disabled] { opacity: 0.7; cursor: progress; transform: none; }
+.careers-feedback { margin-top: 1rem; font-size: 0.92rem; line-height: 1.6; min-height: 1.2rem; }
+.careers-feedback.is-error { color: #b91c1c; }
+.careers-success { display: none; text-align: left; padding: 0.5rem 0 0; }
+.careers-success.show { display: block; }
+.careers-success__badge { width: 48px; height: 48px; border-radius: 50%; background: #16a34a; color: #fff; display: flex; align-items: center; justify-content: center; margin-bottom: 1rem; }
+.careers-success h3 { font-size: 1.3rem; margin: 0 0 0.5rem; }
+.careers-success p { color: #465063; line-height: 1.6; margin: 0 0 0.75rem; }
+.careers-success__ref { display: inline-block; font-weight: 700; letter-spacing: 0.08em; color: #15803d; background: #ecfdf3; padding: 0.35rem 0.7rem; border-radius: 8px; }
+@media (max-width: 640px) {
+    .faf-row2, .faf-row3 { grid-template-columns: 1fr; }
+    #full-application-modal .modal__content, #job-upload-modal .modal__content { padding: 2rem 1.1rem 1.5rem; }
+    .faf-grid-table th, .faf-grid-table td { padding: 0.35rem 0.25rem; }
+}
+</style>
+
+<!-- 1. Choose how to apply -->
+<div class="modal" id="job-modal" aria-hidden="true">
+    <div class="modal__overlay" tabindex="-1" data-close-modal></div>
+    <div class="modal__content" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="job-modal-desc">
+        <button type="button" class="modal__close" aria-label="Close" data-close-modal>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+        <h2 id="modal-title" class="modal__title" tabindex="-1">Apply for <span id="job-title-placeholder">a role</span></h2>
+        <p class="modal__subtitle" id="job-modal-desc" style="margin-bottom:1.25rem;">Choose how you'd like to apply. Both ways reach our recruitment team.</p>
+        <div class="careers-apply-options">
+            <button type="button" class="careers-apply-option careers-apply-option--primary" id="open-full-application">
+                <span class="careers-apply-option__icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></span>
+                <span><span class="careers-apply-option__title">Apply online</span><span class="careers-apply-option__desc">Fill in the application form here and sign on screen. Takes about 15 minutes; you can attach a CV.</span></span>
+            </button>
+            <a class="careers-apply-option" id="download-application-form" href="{{ _careers_form_pdf }}" download="Done-Well-Cleaning-Application-Form.pdf">
+                <span class="careers-apply-option__icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span>
+                <span><span class="careers-apply-option__title">Download the application form (PDF)</span><span class="careers-apply-option__desc">Type your answers into the PDF, or print it and fill it in by hand. Then send it back using the option below.</span></span>
+            </a>
+            <button type="button" class="careers-apply-option" id="open-upload-application">
+                <span class="careers-apply-option__icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></span>
+                <span><span class="careers-apply-option__title">Upload your completed form</span><span class="careers-apply-option__desc">Already filled in our form? Upload the PDF, a Word file or photos of the pages.</span></span>
+            </button>
+        </div>
+        <p class="careers-apply-contact">You can also email your completed form to <a href="mailto:{{ _careers_email }}?subject=Job%20application">{{ _careers_email }}</a>, or post it or bring it to 319 Ripon Road, Stevenage SG1 4LT.</p>
+    </div>
+</div>
+
+<!-- 2. Online application (mirrors the PDF form; field names match the PDF's) -->
+<div class="modal" id="full-application-modal" aria-hidden="true">
+    <div class="modal__overlay" tabindex="-1" data-close-modal></div>
+    <div class="modal__content modal__content--xl" role="dialog" aria-modal="true" aria-labelledby="faf-modal-title">
+        <button type="button" class="modal__close" aria-label="Close" data-close-modal>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+        <h2 id="faf-modal-title" class="modal__title" tabindex="-1">Application form<span id="faf-title-sep"> - </span><span id="faf-title-placeholder"></span></h2>
+
+        <div class="careers-success" id="faf-success" role="status" aria-live="polite">
+            <div class="careers-success__badge" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+            <h3 tabindex="-1" id="faf-success-title">Application received</h3>
+            <p>Thank you for applying. Your reference is <span class="careers-success__ref" id="faf-success-ref"></span></p>
+            <p id="faf-success-email">We've emailed a copy of your completed application to you. Our team will review it and contact you if it's a good match.</p>
+            <button type="button" class="button button--ghost" data-close-modal>Close</button>
+        </div>
+
+        <form id="full-application-form" class="modal__form" novalidate>
+            <p class="modal__subtitle" style="margin-bottom:1.5rem;">Fields marked <span class="faf-req" aria-hidden="true">*</span><span class="sr-only">with an asterisk</span> are required; please fill in as much of the rest as you can. We won't ask for your National Insurance number or criminal-record details at this stage; we'll ask for those later only if you progress.</p>
+
+            <fieldset class="faf-section">
+                <legend class="faf-section__title">1. Position applied for</legend>
+                <div class="form-row">
+                    <label for="faf-position">Position <span class="faf-req" aria-hidden="true">*</span></label>
+                    <select id="faf-position" name="position_title" required aria-required="true" aria-describedby="faf-err-position_title">
+                        {{ position_options() }}
+                    </select>
+                    <input type="text" id="faf-position-other" name="pos__other_text" class="faf-other-input" maxlength="120" placeholder="Which position are you interested in?" aria-label="Position you are interested in" aria-describedby="faf-err-pos__other_text" hidden>
+                    <span class="faf-err" id="faf-err-position_title"></span>
+                    <span class="faf-err" id="faf-err-pos__other_text"></span>
+                </div>
+                <fieldset class="faf-group">
+                    <legend class="faf-question">Type of work preferred (select all that apply)</legend>
+                    <div class="faf-choice-group">
+                        <label class="faf-choice"><input type="checkbox" name="worktype__domestic_cleaning"> Domestic cleaning</label>
+                        <label class="faf-choice"><input type="checkbox" name="worktype__office_commercial_cleaning"> Office/commercial cleaning</label>
+                        <label class="faf-choice"><input type="checkbox" name="worktype__end_of_tenancy_cleaning"> End-of-tenancy cleaning</label>
+                        <label class="faf-choice"><input type="checkbox" name="worktype__deep_cleaning"> Deep cleaning</label>
+                        <label class="faf-choice"><input type="checkbox" name="worktype__communal_areas"> Communal areas</label>
+                        <label class="faf-choice"><input type="checkbox" name="worktype__other" data-other-toggle="faf-worktype-other"> Other</label>
+                    </div>
+                    <input type="text" id="faf-worktype-other" name="worktype__other_text" class="faf-other-input" maxlength="200" placeholder="Other type of work" aria-label="Other type of work" hidden>
+                </fieldset>
+                <div class="form-row">
+                    <label for="faf-pref-area">Preferred area(s) of work</label>
+                    <textarea id="faf-pref-area" name="pref_area" rows="2" maxlength="500" placeholder="e.g. Stevenage, Hitchin, Welwyn Garden City"></textarea>
+                </div>
+            </fieldset>
+
+            <fieldset class="faf-section">
+                <legend class="faf-section__title">2. Personal details</legend>
+                <div class="faf-row2">
+                    <div class="form-row">
+                        <label for="faf-full-name">Full legal name <span class="faf-req" aria-hidden="true">*</span></label>
+                        <input type="text" id="faf-full-name" name="full_name" required aria-required="true" maxlength="150" autocomplete="name" aria-describedby="faf-err-full_name">
+                        <span class="faf-err" id="faf-err-full_name"></span>
+                    </div>
+                    <div class="form-row">
+                        <label for="faf-preferred-name">Preferred name</label>
+                        <input type="text" id="faf-preferred-name" name="preferred_name" maxlength="100" autocomplete="nickname">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <label for="faf-address">Current address</label>
+                    <textarea id="faf-address" name="address" rows="2" maxlength="300" autocomplete="street-address"></textarea>
+                </div>
+                <div class="faf-row3">
+                    <div class="form-row">
+                        <label for="faf-postcode">Postcode</label>
+                        <input type="text" id="faf-postcode" name="postcode" maxlength="10" autocomplete="postal-code" autocapitalize="characters">
+                    </div>
+                    <div class="form-row">
+                        <label for="faf-phone">Telephone <span class="faf-req" aria-hidden="true">*</span></label>
+                        <input type="tel" id="faf-phone" name="phone" required aria-required="true" maxlength="30" autocomplete="tel" inputmode="tel" aria-describedby="faf-err-phone">
+                        <span class="faf-err" id="faf-err-phone"></span>
+                    </div>
+                    <div class="form-row">
+                        <label for="faf-email">Email <span class="faf-req" aria-hidden="true">*</span></label>
+                        <input type="email" id="faf-email" name="email" required aria-required="true" maxlength="150" autocomplete="email" aria-describedby="faf-err-email">
+                        <span class="faf-err" id="faf-err-email"></span>
+                    </div>
+                </div>
+            </fieldset>
+
+            <fieldset class="faf-section">
+                <legend class="faf-section__title">3. Right to work in the UK</legend>
+                <fieldset class="faf-group" id="faf-group-rtw" aria-describedby="faf-err-rtw">
+                    <legend class="faf-question">Do you currently have the right to work in the UK? <span class="faf-req" aria-hidden="true">*</span></legend>
+                    <div class="faf-choice-group">
+                        <label class="faf-choice"><input type="radio" name="g_rtw" value="rtw__yes" required> Yes</label>
+                        <label class="faf-choice"><input type="radio" name="g_rtw" value="rtw__no"> No</label>
+                        <label class="faf-choice"><input type="radio" name="g_rtw" value="rtw__unsure"> Unsure</label>
+                    </div>
+                    <span class="faf-err" id="faf-err-rtw"></span>
+                </fieldset>
+                <div class="faf-row2">
+                    <div class="form-row">
+                        <label for="faf-rtw-status">Immigration / right-to-work status, if applicable</label>
+                        <input type="text" id="faf-rtw-status" name="rtw_status" maxlength="150" placeholder="e.g. British citizen, EU Settled Status">
+                    </div>
+                    <div class="form-row">
+                        <label for="faf-share-code">Share code, if you have one</label>
+                        <input type="text" id="faf-share-code" name="share_code" maxlength="20" autocapitalize="characters" placeholder="e.g. W12 345 678">
+                    </div>
+                </div>
+                <div class="form-row" style="max-width:280px;">
+                    <label for="faf-rtw-expiry">Expiry date, if applicable</label>
+                    <input type="text" id="faf-rtw-expiry" name="rtw_expiry" maxlength="20" placeholder="DD/MM/YYYY">
+                </div>
+                <p class="faf-hint">We'll check your right to work before any work begins.</p>
+            </fieldset>
+
+            <fieldset class="faf-section">
+                <legend class="faf-section__title">4. Availability</legend>
+                <p class="faf-hint" style="margin-top:0;">Done-Well Cleaning Limited may engage successful applicants on a zero-hours/casual basis. There's no guaranteed minimum number of hours, you're not required to accept work offered, and you may work for other employers.</p>
+                <p class="faf-question" id="faf-avail-label">When are you usually available? (tick all that apply)</p>
+                <div class="faf-grid-wrap">
+                    <table class="faf-grid-table" aria-labelledby="faf-avail-label">
+                        <thead><tr><th scope="col">Day</th><th scope="col">Morning</th><th scope="col">Afternoon</th><th scope="col">Evening</th></tr></thead>
+                        <tbody>
+                        {% for day in ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] %}
+                            <tr><th scope="row">{{ day }}</th>
+                            {% for slot in ['Morning', 'Afternoon', 'Evening'] %}<td><input type="checkbox" name="avail__{{ day | lower }}__{{ slot | lower }}" aria-label="{{ day }} {{ slot | lower }}"></td>{% endfor %}
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div class="form-row" style="max-width:420px;">
+                    <label for="faf-hours">Hours you'd ideally like to work each week</label>
+                    <input type="text" id="faf-hours" name="hours_per_week" maxlength="50" placeholder="e.g. 15-20">
+                </div>
+                <fieldset class="faf-group">
+                    <legend class="faf-question">Are you available for short-notice work?</legend>
+                    <div class="faf-choice-group">
+                        <label class="faf-choice"><input type="radio" name="g_short_notice" value="short_notice__yes"> Yes</label>
+                        <label class="faf-choice"><input type="radio" name="g_short_notice" value="short_notice__no"> No</label>
+                        <label class="faf-choice"><input type="radio" name="g_short_notice" value="short_notice__sometimes"> Sometimes</label>
+                    </div>
+                </fieldset>
+                <div class="form-row">
+                    <label for="faf-short-notice-explain">If sometimes, please explain</label>
+                    <textarea id="faf-short-notice-explain" name="short_notice_explain" rows="2" maxlength="500"></textarea>
+                </div>
+            </fieldset>
+
+            <fieldset class="faf-section">
+                <legend class="faf-section__title">5. Employment history</legend>
+                <p class="faf-hint" style="margin-top:0;">Your most recent jobs and relevant experience, newest first. Leave blank if not applicable.</p>
+                {% for i in [1, 2, 3] %}
+                <fieldset class="faf-employer">
+                    <legend class="faf-subheading">Employer {{ i }}</legend>
+                    <div class="faf-row2">
+                        <div class="form-row"><label for="faf-emp{{ i }}-company">Company</label><input type="text" id="faf-emp{{ i }}-company" name="emp{{ i }}_company" maxlength="150"></div>
+                        <div class="form-row"><label for="faf-emp{{ i }}-position">Position</label><input type="text" id="faf-emp{{ i }}-position" name="emp{{ i }}_position" maxlength="100"></div>
+                    </div>
+                    <div class="faf-row2">
+                        <div class="form-row"><label for="faf-emp{{ i }}-from">From</label><input type="text" id="faf-emp{{ i }}-from" name="emp{{ i }}_from" maxlength="30" placeholder="e.g. Jan 2022"></div>
+                        <div class="form-row"><label for="faf-emp{{ i }}-to">To</label><input type="text" id="faf-emp{{ i }}-to" name="emp{{ i }}_to" maxlength="30" placeholder="e.g. Present"></div>
+                    </div>
+                    <div class="form-row"><label for="faf-emp{{ i }}-reason">Reason for leaving</label><textarea id="faf-emp{{ i }}-reason" name="emp{{ i }}_reason" rows="1" maxlength="500"></textarea></div>
+                    <div class="form-row"><label for="faf-emp{{ i }}-duties">Main duties</label><textarea id="faf-emp{{ i }}-duties" name="emp{{ i }}_duties" rows="2" maxlength="1500"></textarea></div>
+                </fieldset>
+                {% endfor %}
+            </fieldset>
+
+            <fieldset class="faf-section">
+                <legend class="faf-section__title">6. Cleaning experience</legend>
+                <fieldset class="faf-group">
+                    <legend class="faf-question">How many years' cleaning experience do you have?</legend>
+                    <div class="faf-choice-group">
+                        <label class="faf-choice"><input type="radio" name="g_years_exp" value="years_exp__none"> None</label>
+                        <label class="faf-choice"><input type="radio" name="g_years_exp" value="years_exp__less_than_1_year"> Less than 1 year</label>
+                        <label class="faf-choice"><input type="radio" name="g_years_exp" value="years_exp__1_2_years"> 1–2 years</label>
+                        <label class="faf-choice"><input type="radio" name="g_years_exp" value="years_exp__3_5_years"> 3–5 years</label>
+                        <label class="faf-choice"><input type="radio" name="g_years_exp" value="years_exp__more_than_5_years"> More than 5 years</label>
+                    </div>
+                </fieldset>
+                <fieldset class="faf-group">
+                    <legend class="faf-question">Areas you have experience in (tick all that apply)</legend>
+                    <div class="faf-choice-group">
+                    {% for label, key in [('Domestic cleaning', 'domestic_cleaning'), ('Commercial cleaning', 'commercial_cleaning'), ('Office cleaning', 'office_cleaning'), ('Hotel cleaning', 'hotel_cleaning'), ('End-of-tenancy cleaning', 'end_of_tenancy_cleaning'), ('Deep cleaning', 'deep_cleaning'), ('Communal-area cleaning', 'communal_area_cleaning'), ('Carpet cleaning', 'carpet_cleaning'), ('Floor cleaning/polishing', 'floor_cleaning_polishing'), ('Window cleaning', 'window_cleaning'), ('Cleaning chemicals', 'cleaning_chemicals'), ('COSHH procedures', 'coshh_procedures'), ('Infection-control cleaning', 'infection_control_cleaning'), ('Manual handling', 'manual_handling'), ('Use of cleaning machinery/equipment', 'use_of_cleaning_machinery_equipment')] %}
+                        <label class="faf-choice"><input type="checkbox" name="exp_area__{{ key }}"> {{ label }}</label>
+                    {% endfor %}
+                    </div>
+                </fieldset>
+                <div class="form-row">
+                    <label for="faf-other-exp">Other relevant experience</label>
+                    <textarea id="faf-other-exp" name="other_exp" rows="2" maxlength="1000"></textarea>
+                </div>
+            </fieldset>
+
+            <fieldset class="faf-section">
+                <legend class="faf-section__title">7. Qualifications and training</legend>
+                <p class="faf-hint" style="margin-top:0;">For example COSHH, Health &amp; Safety, Manual Handling, Infection Control, First Aid, Safeguarding, cleaning equipment.</p>
+                <div class="faf-grid-wrap">
+                    <table class="faf-grid-table faf-qual-table">
+                        <thead><tr><th scope="col">Qualification / training</th><th scope="col">Provider</th><th scope="col">Date</th></tr></thead>
+                        <tbody>
+                        {% for r in [0, 1, 2] %}
+                            <tr>
+                                <td><input type="text" name="qual_r{{ r }}_c0" maxlength="120" aria-label="Qualification {{ r + 1 }}: name"></td>
+                                <td><input type="text" name="qual_r{{ r }}_c1" maxlength="120" aria-label="Qualification {{ r + 1 }}: provider"></td>
+                                <td><input type="text" name="qual_r{{ r }}_c2" maxlength="30" aria-label="Qualification {{ r + 1 }}: date"></td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </fieldset>
+
+            <fieldset class="faf-section">
+                <legend class="faf-section__title">8. References</legend>
+                <p class="faf-hint" style="margin-top:0;">Please give two referees, ideally recent employers.</p>
+                {% for i in [1, 2] %}
+                <fieldset class="faf-employer">
+                    <legend class="faf-subheading">Reference {{ i }}</legend>
+                    <div class="faf-row2">
+                        <div class="form-row"><label for="faf-ref{{ i }}-name">Name</label><input type="text" id="faf-ref{{ i }}-name" name="ref{{ i }}_name" maxlength="150"></div>
+                        <div class="form-row"><label for="faf-ref{{ i }}-org">Organisation</label><input type="text" id="faf-ref{{ i }}-org" name="ref{{ i }}_org" maxlength="150"></div>
+                    </div>
+                    <div class="faf-row2">
+                        <div class="form-row"><label for="faf-ref{{ i }}-position">Position</label><input type="text" id="faf-ref{{ i }}-position" name="ref{{ i }}_position" maxlength="100"></div>
+                        <div class="form-row"><label for="faf-ref{{ i }}-relationship">Relationship to you</label><input type="text" id="faf-ref{{ i }}-relationship" name="ref{{ i }}_relationship" maxlength="100"></div>
+                    </div>
+                    <div class="faf-row2">
+                        <div class="form-row"><label for="faf-ref{{ i }}-phone">Telephone</label><input type="tel" id="faf-ref{{ i }}-phone" name="ref{{ i }}_phone" maxlength="30" inputmode="tel"></div>
+                        <div class="form-row"><label for="faf-ref{{ i }}-email">Email</label><input type="email" id="faf-ref{{ i }}-email" name="ref{{ i }}_email" maxlength="150" aria-describedby="faf-err-ref{{ i }}_email"><span class="faf-err" id="faf-err-ref{{ i }}_email"></span></div>
+                    </div>
+                </fieldset>
+                {% endfor %}
+                <fieldset class="faf-group">
+                    <legend class="faf-question">May we contact your referees before making an offer?</legend>
+                    <div class="faf-choice-group">
+                        <label class="faf-choice"><input type="radio" name="g_ref_contact" value="ref_contact__yes"> Yes</label>
+                        <label class="faf-choice"><input type="radio" name="g_ref_contact" value="ref_contact__no"> No</label>
+                    </div>
+                </fieldset>
+                <div class="form-row">
+                    <label for="faf-ref-contact-explain">If no, please explain</label>
+                    <textarea id="faf-ref-contact-explain" name="ref_contact_explain" rows="2" maxlength="500"></textarea>
+                </div>
+            </fieldset>
+
+            <fieldset class="faf-section">
+                <legend class="faf-section__title">9. Travel</legend>
+                <fieldset class="faf-group">
+                    <legend class="faf-question">How will you normally travel to work? (tick all that apply)</legend>
+                    <div class="faf-choice-group">
+                        <label class="faf-choice"><input type="checkbox" name="travel_mode__car"> Car</label>
+                        <label class="faf-choice"><input type="checkbox" name="travel_mode__public_transport"> Public transport</label>
+                        <label class="faf-choice"><input type="checkbox" name="travel_mode__bicycle"> Bicycle</label>
+                        <label class="faf-choice"><input type="checkbox" name="travel_mode__walking"> Walking</label>
+                        <label class="faf-choice"><input type="checkbox" name="travel_mode__other" data-other-toggle="faf-travel-other"> Other</label>
+                    </div>
+                    <input type="text" id="faf-travel-other" name="travel_mode__other_text" class="faf-other-input" maxlength="150" placeholder="Other way of travelling" aria-label="Other way of travelling" hidden>
+                </fieldset>
+                <fieldset class="faf-group">
+                    <legend class="faf-question">Do you have regular access to a vehicle?</legend>
+                    <div class="faf-choice-group">
+                        <label class="faf-choice"><input type="radio" name="g_has_vehicle" value="has_vehicle__yes"> Yes</label>
+                        <label class="faf-choice"><input type="radio" name="g_has_vehicle" value="has_vehicle__no"> No</label>
+                    </div>
+                </fieldset>
+                <fieldset class="faf-group">
+                    <legend class="faf-question">Do you hold a current driving licence?</legend>
+                    <div class="faf-choice-group">
+                        <label class="faf-choice"><input type="radio" name="g_driving_licence" value="driving_licence__yes"> Yes</label>
+                        <label class="faf-choice"><input type="radio" name="g_driving_licence" value="driving_licence__no"> No</label>
+                        <label class="faf-choice"><input type="radio" name="g_driving_licence" value="driving_licence__not_applicable"> Not applicable</label>
+                    </div>
+                </fieldset>
+                <fieldset class="faf-group">
+                    <legend class="faf-question">Are you willing to travel between different cleaning locations?</legend>
+                    <div class="faf-choice-group">
+                        <label class="faf-choice"><input type="radio" name="g_willing_travel" value="willing_travel__yes"> Yes</label>
+                        <label class="faf-choice"><input type="radio" name="g_willing_travel" value="willing_travel__no"> No</label>
+                    </div>
+                </fieldset>
+            </fieldset>
+
+            <fieldset class="faf-section">
+                <legend class="faf-section__title">10. Reasonable adjustments</legend>
+                <fieldset class="faf-group">
+                    <legend class="faf-question">Do you need any reasonable adjustment to take part in the recruitment process?</legend>
+                    <div class="faf-choice-group">
+                        <label class="faf-choice"><input type="radio" name="g_adjustment" value="adjustment__yes"> Yes</label>
+                        <label class="faf-choice"><input type="radio" name="g_adjustment" value="adjustment__no"> No</label>
+                    </div>
+                </fieldset>
+                <div class="form-row">
+                    <label for="faf-adjustment-explain">If yes, please explain</label>
+                    <textarea id="faf-adjustment-explain" name="adjustment_explain" rows="2" maxlength="1000"></textarea>
+                </div>
+            </fieldset>
+
+            <fieldset class="faf-section">
+                <legend class="faf-section__title">11. Emergency contact</legend>
+                <div class="faf-row2">
+                    <div class="form-row"><label for="faf-ec-name">Name</label><input type="text" id="faf-ec-name" name="ec_name" maxlength="150"></div>
+                    <div class="form-row"><label for="faf-ec-relationship">Relationship</label><input type="text" id="faf-ec-relationship" name="ec_relationship" maxlength="100"></div>
+                </div>
+                <div class="faf-row2">
+                    <div class="form-row"><label for="faf-ec-phone">Telephone</label><input type="tel" id="faf-ec-phone" name="ec_phone" maxlength="30" inputmode="tel"></div>
+                    <div class="form-row"><label for="faf-ec-alt-phone">Alternative telephone</label><input type="tel" id="faf-ec-alt-phone" name="ec_alt_phone" maxlength="30" inputmode="tel"></div>
+                </div>
+            </fieldset>
+
+            <fieldset class="faf-section">
+                <legend class="faf-section__title">12. CV (optional)</legend>
+                <div class="form-row">
+                    <label for="faf-cv">Attach your CV</label>
+                    <input type="file" id="faf-cv" name="cv" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png" aria-describedby="faf-cv-hint faf-err-cv">
+                    <span class="faf-hint" id="faf-cv-hint" style="margin:0;">PDF, Word (.doc, .docx) or a photo (JPG, PNG). Up to 10 MB.</span>
+                    <span class="faf-err" id="faf-err-cv"></span>
+                </div>
+            </fieldset>
+
+            <fieldset class="faf-section">
+                <legend class="faf-section__title">13. Declaration</legend>
+                <p class="faf-hint" style="margin-top:0;">I declare that the information in this application is true and complete to the best of my knowledge. I understand that this form is not a contract of employment and does not guarantee work or a minimum number of hours, and that any appointment may depend on satisfactory references, right-to-work checks and, where the law requires it, a DBS/criminal-record check.</p>
+                <div class="faf-row2">
+                    <div class="form-row">
+                        <label for="faf-decl-name">Your full name <span class="faf-req" aria-hidden="true">*</span></label>
+                        <input type="text" id="faf-decl-name" name="decl_name" required aria-required="true" maxlength="150" autocomplete="name" aria-describedby="faf-err-decl_name">
+                        <span class="faf-err" id="faf-err-decl_name"></span>
+                    </div>
+                    <div class="form-row">
+                        <label for="faf-decl-date">Date</label>
+                        <input type="text" id="faf-decl-date" name="decl_date" readonly tabindex="-1">
+                    </div>
+                </div>
+                <div>
+                    <p class="faf-question" id="faf-sig-label">Signature <span class="faf-req" aria-hidden="true">*</span></p>
+                    <div id="faf-sig-wrap">
+                        <canvas id="faf-signature-pad" role="img" aria-labelledby="faf-sig-label" aria-describedby="faf-sig-help"></canvas>
+                        <div id="faf-sig-placeholder" aria-hidden="true">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                            <span>Sign here with your finger or mouse</span>
+                        </div>
+                    </div>
+                    <div id="faf-typed-sig" aria-live="polite"></div>
+                    <p class="faf-hint" id="faf-sig-help" style="margin:0.4rem 0 0;">Draw your signature in the box. If you can't, use your typed name instead.</p>
+                    <div class="faf-sig-actions">
+                        <button type="button" class="faf-linkbtn" id="faf-clear-sig">Clear signature</button>
+                        <button type="button" class="faf-linkbtn" id="faf-type-sig" aria-pressed="false">Use my typed name instead</button>
+                    </div>
+                    <span class="faf-err" id="faf-err-signature"></span>
+                </div>
+                <label class="faf-confirm" for="faf-decl-confirm">
+                    <input type="checkbox" id="faf-decl-confirm" name="decl_confirm" required aria-required="true" aria-describedby="faf-err-decl_confirm">
+                    <span>I confirm the declaration above. I have read the <a href="{{ url_for('privacy_policy') }}" target="_blank" rel="noopener">privacy policy</a> and understand my details will be used for recruitment. <span class="faf-req" aria-hidden="true">*</span></span>
+                </label>
+                <span class="faf-err" id="faf-err-decl_confirm"></span>
+            </fieldset>
+
+            <button type="submit" class="button button--primary faf-submit">Submit application</button>
+            <div class="careers-feedback" id="faf-feedback" role="alert" aria-live="assertive"></div>
+        </form>
+    </div>
+</div>
+
+<!-- 3. Upload a completed (downloaded) form -->
+<div class="modal" id="job-upload-modal" aria-hidden="true">
+    <div class="modal__overlay" tabindex="-1" data-close-modal></div>
+    <div class="modal__content" role="dialog" aria-modal="true" aria-labelledby="jup-modal-title" style="max-width:620px;">
+        <button type="button" class="modal__close" aria-label="Close" data-close-modal>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+        <h2 id="jup-modal-title" class="modal__title" tabindex="-1">Upload your completed form</h2>
+
+        <div class="careers-success" id="jup-success" role="status" aria-live="polite">
+            <div class="careers-success__badge" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+            <h3 tabindex="-1" id="jup-success-title">Application received</h3>
+            <p>Thank you. Your reference is <span class="careers-success__ref" id="jup-success-ref"></span></p>
+            <p>We've sent a confirmation to your email address. Our team will review your form and contact you if it's a good match.</p>
+            <button type="button" class="button button--ghost" data-close-modal>Close</button>
+        </div>
+
+        <form id="job-upload-form" class="modal__form" novalidate>
+            <p class="modal__subtitle" style="margin-bottom:1.25rem;">Send us the application form you downloaded and filled in. Don't have it yet? <a href="{{ _careers_form_pdf }}" download="Done-Well-Cleaning-Application-Form.pdf" style="color:#15803d;font-weight:600;">Download the form (PDF)</a>.</p>
+            <div class="form-row">
+                <label for="jup-position">Position <span class="faf-req" aria-hidden="true">*</span></label>
+                <select id="jup-position" name="position_choice" required aria-required="true" aria-describedby="jup-err-position">
+                    {{ position_options() }}
+                </select>
+                <input type="text" id="jup-position-other" class="faf-other-input" maxlength="120" placeholder="Which position are you interested in?" aria-label="Position you are interested in" hidden>
+                <span class="faf-err" id="jup-err-position"></span>
+            </div>
+            <div class="form-row">
+                <label for="jup-name">Full name <span class="faf-req" aria-hidden="true">*</span></label>
+                <input type="text" id="jup-name" name="name" required aria-required="true" maxlength="150" autocomplete="name" aria-describedby="jup-err-name">
+                <span class="faf-err" id="jup-err-name"></span>
+            </div>
+            <div class="faf-row2">
+                <div class="form-row">
+                    <label for="jup-email">Email <span class="faf-req" aria-hidden="true">*</span></label>
+                    <input type="email" id="jup-email" name="email" required aria-required="true" maxlength="150" autocomplete="email" aria-describedby="jup-err-email">
+                    <span class="faf-err" id="jup-err-email"></span>
+                </div>
+                <div class="form-row">
+                    <label for="jup-phone">Telephone <span class="faf-req" aria-hidden="true">*</span></label>
+                    <input type="tel" id="jup-phone" name="phone" required aria-required="true" maxlength="30" autocomplete="tel" inputmode="tel" aria-describedby="jup-err-phone">
+                    <span class="faf-err" id="jup-err-phone"></span>
+                </div>
+            </div>
+            <div class="form-row">
+                <label for="jup-form-files">Completed application form <span class="faf-req" aria-hidden="true">*</span></label>
+                <input type="file" id="jup-form-files" name="application_form" multiple required aria-required="true" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png" aria-describedby="jup-form-hint jup-err-application_form">
+                <span class="faf-hint" id="jup-form-hint" style="margin:0;">The filled-in PDF, a Word file, or a clear photo of each page (JPG, PNG). Up to 5 files, 10 MB each.</span>
+                <ul class="faf-file-list" id="jup-form-list"></ul>
+                <span class="faf-err" id="jup-err-application_form"></span>
+            </div>
+            <div class="form-row">
+                <label for="jup-cv">CV (optional)</label>
+                <input type="file" id="jup-cv" name="cv" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png" aria-describedby="jup-err-cv">
+                <span class="faf-err" id="jup-err-cv"></span>
+            </div>
+            <div class="form-row">
+                <label for="jup-message">Anything you'd like to add? (optional)</label>
+                <textarea id="jup-message" name="message" rows="2" maxlength="1000"></textarea>
+            </div>
+            <label class="faf-confirm" for="jup-consent">
+                <input type="checkbox" id="jup-consent" name="consent" value="1" required aria-required="true" aria-describedby="jup-err-consent">
+                <span>I confirm the information in my application is true. I have read the <a href="{{ url_for('privacy_policy') }}" target="_blank" rel="noopener">privacy policy</a> and understand my details will be used for recruitment. <span class="faf-req" aria-hidden="true">*</span></span>
+            </label>
+            <span class="faf-err" id="jup-err-consent"></span>
+            <button type="submit" class="button button--primary faf-submit" style="margin-top:1.25rem;">Send my application</button>
+            <div class="careers-feedback" id="jup-feedback" role="alert" aria-live="assertive"></div>
+            <p class="careers-apply-contact">Prefer email? Send your form to <a href="mailto:{{ _careers_email }}?subject=Job%20application">{{ _careers_email }}</a>, or post it or bring it to 319 Ripon Road, Stevenage SG1 4LT.</p>
+        </form>
+    </div>
+</div>
+
+<script>
+(function () {
+    'use strict';
+    var MAX_FILE = 10 * 1024 * 1024, MAX_TOTAL = 15 * 1024 * 1024, MAX_FORM_FILES = 5;
+    var FILE_EXT = ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png'];
+    var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+    var chooser = document.getElementById('job-modal');
+    var fullModal = document.getElementById('full-application-modal');
+    var uploadModal = document.getElementById('job-upload-modal');
+    var fullForm = document.getElementById('full-application-form');
+    var uploadForm = document.getElementById('job-upload-form');
+    if (!chooser || !fullModal || !uploadModal || !fullForm || !uploadForm) return;
+
+    var currentJob = '';
+    var lastTrigger = null;
+    var openStack = [];
+
+    function track(type, data) {
+        try {
+            fetch(window.location.origin + '/api/analytics/event', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ event_type: type, event_data: data || {} })
+            }).catch(function () {});
+        } catch (e) { /* analytics is best-effort */ }
+    }
+
+    /* ── Modal helpers (focus, Escape, focus trap) ───────────────────── */
+    function focusables(modal) {
+        return Array.prototype.filter.call(
+            modal.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]):not([hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'),
+            function (el) { return el.offsetParent !== null; });
+    }
+    function openModal(modal) {
+        if (openStack.indexOf(modal) === -1) openStack.push(modal);
+        modal.classList.add('is-open');
+        modal.setAttribute('aria-hidden', 'false');
+        document.body.style.overflow = 'hidden';
+        var content = modal.querySelector('.modal__content');
+        if (content) content.scrollTop = 0;
+        var title = modal.querySelector('.modal__title');
+        setTimeout(function () { if (title) title.focus({ preventScroll: true }); }, 30);
+    }
+    function closeModal(modal, opts) {
+        if (!modal.classList.contains('is-open')) return;
+        if (!(opts && opts.force) && modal === fullModal && isFullFormDirty() && !fullModal.classList.contains('is-submitted')) {
+            if (!window.confirm('Close the application form? Your answers will be lost.')) return;
+        }
+        modal.classList.remove('is-open');
+        modal.setAttribute('aria-hidden', 'true');
+        openStack = openStack.filter(function (m) { return m !== modal; });
+        if (!openStack.length) {
+            document.body.style.overflow = '';
+            if (!(opts && opts.keepFocus) && lastTrigger && document.body.contains(lastTrigger)) lastTrigger.focus({ preventScroll: true });
+        }
+        if (modal.classList.contains('is-submitted')) resetAfterSuccess(modal);
+    }
+    [chooser, fullModal, uploadModal].forEach(function (modal) {
+        modal.addEventListener('click', function (e) {
+            if (e.target.closest('[data-close-modal]')) { e.preventDefault(); closeModal(modal); }
+        });
+        modal.addEventListener('keydown', function (e) {
+            if (e.key !== 'Tab') return;
+            var items = focusables(modal);
+            if (!items.length) return;
+            var first = items[0], last = items[items.length - 1];
+            if (e.shiftKey && (document.activeElement === first || document.activeElement === modal.querySelector('.modal__title'))) { e.preventDefault(); last.focus(); }
+            else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        });
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && openStack.length) { e.preventDefault(); closeModal(openStack[openStack.length - 1]); }
+    });
+
+    /* ── Position selects ─────────────────────────────────────────────── */
+    function setPosition(select, otherInput, title) {
+        var match = '';
+        Array.prototype.forEach.call(select.options, function (o) {
+            if (title && o.value && o.value.toLowerCase() === title.trim().toLowerCase()) match = o.value;
+        });
+        if (match) { select.value = match; otherInput.value = ''; }
+        else if (title) { select.value = '__other'; otherInput.value = title; }
+        else { select.value = ''; }
+        otherInput.hidden = select.value !== '__other';
+    }
+    function positionValue(select, otherInput) {
+        return select.value === '__other' ? otherInput.value.trim() : select.value;
+    }
+    function bindOther(select, otherInput) {
+        select.addEventListener('change', function () {
+            otherInput.hidden = select.value !== '__other';
+            if (!otherInput.hidden) otherInput.focus();
+        });
+    }
+    var fafPos = document.getElementById('faf-position'), fafPosOther = document.getElementById('faf-position-other');
+    var jupPos = document.getElementById('jup-position'), jupPosOther = document.getElementById('jup-position-other');
+    bindOther(fafPos, fafPosOther);
+    bindOther(jupPos, jupPosOther);
+    fullForm.querySelectorAll('[data-other-toggle]').forEach(function (box) {
+        var target = document.getElementById(box.getAttribute('data-other-toggle'));
+        box.addEventListener('change', function () { if (target) { target.hidden = !box.checked; if (box.checked) target.focus(); } });
+    });
+
+    /* ── Openers ───────────────────────────────────────────────────────── */
+    function openChooser(title, trigger) {
+        currentJob = title || '';
+        lastTrigger = trigger || null;
+        var ph = document.getElementById('job-title-placeholder');
+        if (ph) ph.textContent = currentJob || 'a role';
+        openModal(chooser);
+        track('job_view', { position: currentJob });
+    }
+    function openFull(title) {
+        if (chooser.classList.contains('is-open')) closeModal(chooser, { keepFocus: true });
+        if (title !== undefined) currentJob = title;
+        var t = document.getElementById('faf-title-placeholder');
+        if (t) t.textContent = currentJob;
+        document.getElementById('faf-title-sep').hidden = !currentJob;
+        if (!fafPos.value || currentJob) setPosition(fafPos, fafPosOther, currentJob);
+        var declDate = document.getElementById('faf-decl-date');
+        if (declDate) declDate.value = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' });
+        openModal(fullModal);
+        setTimeout(initSigPad, 60);
+        track('job_apply_open', { position: currentJob, method: 'online' });
+    }
+    function openUpload(title) {
+        if (chooser.classList.contains('is-open')) closeModal(chooser, { keepFocus: true });
+        if (title !== undefined) currentJob = title;
+        if (!jupPos.value || currentJob) setPosition(jupPos, jupPosOther, currentJob);
+        openModal(uploadModal);
+        track('job_apply_open', { position: currentJob, method: 'upload' });
+    }
+    window.openFullApplicationModal = openFull;
+    window.openJobUploadModal = openUpload;
+
+    document.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-job]');
+        if (!btn) return;
+        e.preventDefault();
+        var title = btn.getAttribute('data-job') || '';
+        var mode = btn.getAttribute('data-job-open');
+        lastTrigger = btn;
+        if (mode === 'online') openFull(title);
+        else if (mode === 'upload') openUpload(title);
+        else openChooser(title, btn);
+    });
+    document.getElementById('open-full-application').addEventListener('click', function () { openFull(); });
+    document.getElementById('open-upload-application').addEventListener('click', function () { openUpload(); });
+    document.getElementById('download-application-form').addEventListener('click', function () {
+        track('job_form_download', { position: currentJob });
+    });
+
+    /* ── Field errors ──────────────────────────────────────────────────── */
+    function setErr(prefix, key, msg, control) {
+        var span = document.getElementById(prefix + '-err-' + key);
+        if (span) { span.textContent = msg || ''; span.classList.toggle('show', !!msg); }
+        if (control) {
+            if (msg) control.setAttribute('aria-invalid', 'true');
+            else control.removeAttribute('aria-invalid');
+        }
+    }
+    function clearErrs(form) {
+        form.querySelectorAll('.faf-err').forEach(function (s) { s.textContent = ''; s.classList.remove('show'); });
+        form.querySelectorAll('[aria-invalid]').forEach(function (el) { el.removeAttribute('aria-invalid'); });
+        var wrap = document.getElementById('faf-sig-wrap');
+        if (wrap) wrap.classList.remove('error');
+    }
+    // Once every highlighted field is fixed, drop the "please fix N fields" summary too.
+    function refreshSummary(form) {
+        var summary = form.querySelector('.careers-feedback');
+        if (summary && summary.classList.contains('is-error') && !form.querySelector('.faf-err.show')) {
+            summary.textContent = '';
+            summary.className = 'careers-feedback';
+        }
+    }
+    function phoneOk(v) { var d = (v || '').replace(/\D/g, ''); return d.length >= 7 && d.length <= 15; }
+    function fileProblem(file, label) {
+        var ext = (file.name.split('.').pop() || '').toLowerCase();
+        if (FILE_EXT.indexOf(ext) === -1) return label + ': "' + file.name + '" is not a file type we accept. Please use a PDF, a Word document (.doc or .docx) or a photo (JPG or PNG).';
+        if (file.size === 0) return label + ': "' + file.name + '" is empty. Please choose the file again.';
+        if (file.size > MAX_FILE) return label + ': "' + file.name + '" is ' + (file.size / 1048576).toFixed(1) + ' MB. Each file can be up to 10 MB - please save a smaller copy.';
+        return '';
+    }
+    function sizeLabel(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+    async function postForm(url, options) {
+        var response;
+        try {
+            response = await fetch(url, options);
+        } catch (err) {
+            return { ok: false, data: { error: 'We couldn\'t reach our server. Please check your internet connection and try again. Your answers are still here.' } };
+        }
+        var data = await response.json().catch(function () { return {}; });
+        if (!response.ok && !data.error) {
+            data.error = response.status === 413
+                ? 'The files you attached are too large in total (the limit is 15 MB). Please send smaller copies.'
+                : 'Something went wrong on our side (error ' + response.status + '). Please try again, or email your application to {{ _careers_email }}.';
+        }
+        return { ok: response.ok, status: response.status, data: data };
+    }
+    function showServerFieldErrors(prefix, form, fields) {
+        var first = null;
+        Object.keys(fields || {}).forEach(function (key) {
+            var control = form.querySelector('[name="' + key + '"]') || document.getElementById(prefix + '-' + key);
+            if (key === 'rtw') control = document.getElementById('faf-group-rtw');
+            if (key === 'position' || key === 'position_title') control = prefix === 'faf' ? fafPos : jupPos;
+            setErr(prefix, key === 'position_title' && prefix === 'jup' ? 'position' : key, fields[key], control);
+            if (!first && control) first = control;
+        });
+        return first;
+    }
+
+    /* ── Signature pad (pointer events: mouse, touch and pen) ───────────── */
+    var sigCanvas = document.getElementById('faf-signature-pad');
+    var sigWrap = document.getElementById('faf-sig-wrap');
+    var sigPlaceholder = document.getElementById('faf-sig-placeholder');
+    var typedSig = document.getElementById('faf-typed-sig');
+    var typeSigBtn = document.getElementById('faf-type-sig');
+    var sigCtx = null, sigDrawing = false, sigHasStrokes = false, sigTyped = false, sigWidth = 0;
+
+    function initSigPad() {
+        if (!sigCanvas || sigTyped) return;
+        var w = sigCanvas.offsetWidth, h = sigCanvas.offsetHeight;
+        if (!w || !h) return;
+        if (sigHasStrokes && w === sigWidth) return; // keep an existing signature
+        var ratio = window.devicePixelRatio || 1;
+        sigCanvas.width = w * ratio;
+        sigCanvas.height = h * ratio;
+        sigWidth = w;
+        sigCtx = sigCanvas.getContext('2d');
+        sigCtx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        sigCtx.strokeStyle = '#1e293b';
+        sigCtx.lineWidth = 2.5;
+        sigCtx.lineCap = 'round';
+        sigCtx.lineJoin = 'round';
+        if (sigHasStrokes) clearSig(); // size changed (rotation): strokes would be distorted
+    }
+    function sigPoint(e) {
+        var r = sigCanvas.getBoundingClientRect();
+        return { x: e.clientX - r.left, y: e.clientY - r.top };
+    }
+    function clearSig() {
+        if (sigCtx) sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+        sigHasStrokes = false;
+        if (sigPlaceholder) sigPlaceholder.style.display = 'flex';
+        if (sigWrap) sigWrap.classList.remove('active', 'error');
+    }
+    if (sigCanvas) {
+        sigCanvas.addEventListener('pointerdown', function (e) {
+            if (!sigCtx) initSigPad();
+            if (!sigCtx) return;
+            e.preventDefault();
+            sigDrawing = true;
+            try { sigCanvas.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
+            var p = sigPoint(e);
+            sigCtx.beginPath();
+            sigCtx.moveTo(p.x, p.y);
+            if (sigPlaceholder) sigPlaceholder.style.display = 'none';
+            sigWrap.classList.add('active');
+            sigWrap.classList.remove('error');
+            setErr('faf', 'signature', '');
+            refreshSummary(fullForm);
+        });
+        sigCanvas.addEventListener('pointermove', function (e) {
+            if (!sigDrawing) return;
+            e.preventDefault();
+            var p = sigPoint(e);
+            sigCtx.lineTo(p.x, p.y);
+            sigCtx.stroke();
+            sigHasStrokes = true;
+        });
+        ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (t) {
+            sigCanvas.addEventListener(t, function () { sigDrawing = false; });
+        });
+        window.addEventListener('resize', function () { if (fullModal.classList.contains('is-open')) initSigPad(); });
+    }
+    document.getElementById('faf-clear-sig').addEventListener('click', function () {
+        if (sigTyped) setTypedSig(false);
+        clearSig();
+    });
+    function updateTypedSig() {
+        var name = (document.getElementById('faf-decl-name').value || document.getElementById('faf-full-name').value || '').trim();
+        typedSig.textContent = name || 'Type your name in "Your full name" above';
+    }
+    function setTypedSig(on) {
+        sigTyped = on;
+        typeSigBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        typeSigBtn.textContent = on ? 'Draw my signature instead' : 'Use my typed name instead';
+        sigWrap.style.display = on ? 'none' : '';
+        typedSig.style.display = on ? 'block' : 'none';
+        setErr('faf', 'signature', '');
+        refreshSummary(fullForm);
+        if (on) updateTypedSig(); else setTimeout(initSigPad, 30);
+    }
+    typeSigBtn.addEventListener('click', function () { setTypedSig(!sigTyped); });
+    document.getElementById('faf-decl-name').addEventListener('input', function () { if (sigTyped) updateTypedSig(); });
+
+    // Copy the applicant's name into the declaration if they haven't typed one there.
+    var fullNameInput = document.getElementById('faf-full-name');
+    var declNameInput = document.getElementById('faf-decl-name');
+    fullNameInput.addEventListener('change', function () {
+        if (!declNameInput.value.trim()) declNameInput.value = fullNameInput.value.trim();
+    });
+
+    /* ── Online form: validation + submit ─────────────────────────────── */
+    var fullSubmitting = false;
+    var fullDirty = false;
+    fullForm.addEventListener('input', function () { fullDirty = true; });
+    function isFullFormDirty() { return fullDirty || sigHasStrokes; }
+
+    // Clear a field's error as soon as it is corrected. Text fields clear while typing (not on blur),
+    // so the layout doesn't jump under the pointer when the user clicks the next field.
+    [fullForm, uploadForm].forEach(function (form) {
+        var clearFieldError = function (e) {
+            var el = e.target;
+            if (el.getAttribute('aria-invalid') === 'true') el.removeAttribute('aria-invalid');
+            var group = el.closest('.faf-group[aria-invalid]');
+            if (group) group.removeAttribute('aria-invalid');
+            var ids = (el.getAttribute('aria-describedby') || '') + ' ' + ((group && group.getAttribute('aria-describedby')) || '');
+            ids.split(/\s+/).forEach(function (id) {
+                var s = id && id.indexOf('-err-') !== -1 ? document.getElementById(id) : null;
+                if (s) { s.textContent = ''; s.classList.remove('show'); }
+            });
+            refreshSummary(form);
+        };
+        form.addEventListener('input', clearFieldError);
+        form.addEventListener('change', clearFieldError);
+    });
+
+    function validateFull() {
+        clearErrs(fullForm);
+        var errs = [];
+        function need(cond, key, msg, control) { if (!cond) { setErr('faf', key, msg, control); errs.push(control); } }
+        need(!!fafPos.value, 'position_title', 'Please choose the position you\'re applying for.', fafPos);
+        if (fafPos.value === '__other') need(!!fafPosOther.value.trim(), 'pos__other_text', 'Please tell us which position you\'re interested in.', fafPosOther);
+        need(!!fullNameInput.value.trim(), 'full_name', 'Please enter your full legal name.', fullNameInput);
+        var phone = document.getElementById('faf-phone');
+        need(phoneOk(phone.value), 'phone', phone.value.trim() ? 'Please enter a valid phone number, e.g. 07700 900123.' : 'Please enter a phone number we can call you on.', phone);
+        var email = document.getElementById('faf-email');
+        need(EMAIL_RE.test(email.value.trim()), 'email', email.value.trim() ? 'Please enter a valid email address, e.g. name@example.com.' : 'Please enter your email address.', email);
+        need(!!fullForm.querySelector('input[name="g_rtw"]:checked'), 'rtw', 'Please choose an answer.', document.getElementById('faf-group-rtw'));
+        [1, 2].forEach(function (i) {
+            var re = fullForm.querySelector('[name="ref' + i + '_email"]');
+            if (re.value.trim()) need(EMAIL_RE.test(re.value.trim()), 'ref' + i + '_email', 'Please check this email address.', re);
+        });
+        var cv = document.getElementById('faf-cv');
+        if (cv.files && cv.files[0]) { var p = fileProblem(cv.files[0], 'CV'); need(!p, 'cv', p, cv); }
+        need(!!declNameInput.value.trim(), 'decl_name', 'Please type your full name.', declNameInput);
+        if (!sigTyped && !sigHasStrokes) {
+            setErr('faf', 'signature', 'Please sign in the box, or choose "Use my typed name instead".');
+            sigWrap.classList.add('error');
+            errs.push(sigCanvas);
+        }
+        var confirmBox = document.getElementById('faf-decl-confirm');
+        need(confirmBox.checked, 'decl_confirm', 'Please tick to confirm the declaration.', confirmBox);
+        return errs;
+    }
+
+    function collectAnswers() {
+        var answers = {};
+        fullForm.querySelectorAll('input[name], textarea[name], select[name]').forEach(function (el) {
+            if (el.type === 'file' || el.name === 'decl_date') return;
+            if (el.type === 'radio') { if (el.checked) answers[el.value] = true; }
+            else if (el.type === 'checkbox') { if (el.checked) answers[el.name] = true; }
+            else if (!el.hidden) { var v = (el.value || '').trim(); if (v) answers[el.name] = v; }
+        });
+        answers.position_title = positionValue(fafPos, fafPosOther);
+        delete answers.pos__other_text;
+        return answers;
+    }
+
+    fullForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (fullSubmitting) return;
+        var feedback = document.getElementById('faf-feedback');
+        feedback.textContent = '';
+        feedback.className = 'careers-feedback';
+        var errs = validateFull();
+        if (errs.length) {
+            feedback.textContent = errs.length === 1 ? 'Please fix the highlighted field above.' : 'Please fix the ' + errs.length + ' highlighted fields above.';
+            feedback.classList.add('is-error');
+            var first = errs[0];
+            if (first && first.scrollIntoView) first.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+            if (first && first.focus) setTimeout(function () { first.focus({ preventScroll: true }); }, 250);
+            return;
+        }
+
+        var payload = {
+            answers: collectAnswers(),
+            signature_mode: sigTyped ? 'typed' : 'drawn',
+            signature_image: sigTyped ? '' : sigCanvas.toDataURL('image/png'),
+            position: positionValue(fafPos, fafPosOther),
+            context_page: window.location.pathname
+        };
+        var cvInput = document.getElementById('faf-cv');
+        var body, headers = {};
+        if (cvInput.files && cvInput.files[0]) {
+            body = new FormData();
+            body.append('payload', JSON.stringify(payload));
+            body.append('cv', cvInput.files[0]);
+        } else {
+            body = JSON.stringify(payload);
+            headers['Content-Type'] = 'application/json';
+        }
+
+        var btn = fullForm.querySelector('button[type="submit"]');
+        var label = btn.textContent;
+        fullSubmitting = true;
+        btn.disabled = true;
+        btn.setAttribute('aria-busy', 'true');
+        btn.textContent = 'Sending your application...';
+        var result = await postForm(window.location.origin + '/api/apply-job-full', { method: 'POST', headers: headers, body: body });
+        if (result.ok) {
+            fullModal.classList.add('is-submitted');
+            fullForm.hidden = true;
+            document.getElementById('faf-success-ref').textContent = result.data.reference || '';
+            document.getElementById('faf-success').classList.add('show');
+            document.getElementById('faf-success-title').focus();
+            fullModal.querySelector('.modal__content').scrollTop = 0;
+            track('request_submission', { form: 'full_application', request_id: result.data.request_id });
+            // Leave the button disabled: the form is done. It is reset when the modal closes.
+            btn.textContent = label;
+            return;
+        }
+        fullSubmitting = false;
+        btn.disabled = false;
+        btn.removeAttribute('aria-busy');
+        btn.textContent = label;
+        feedback.textContent = result.data.error || 'Submission failed. Please try again.';
+        feedback.classList.add('is-error');
+        var firstBad = showServerFieldErrors('faf', fullForm, result.data.fields);
+        if (firstBad && firstBad.focus) firstBad.focus();
+    });
+
+    /* ── Upload form ───────────────────────────────────────────────────── */
+    var jupFiles = document.getElementById('jup-form-files');
+    var jupList = document.getElementById('jup-form-list');
+    jupFiles.addEventListener('change', function () {
+        jupList.innerHTML = '';
+        Array.prototype.forEach.call(jupFiles.files || [], function (f) {
+            var li = document.createElement('li');
+            li.textContent = f.name + ' (' + sizeLabel(f.size) + ')';
+            jupList.appendChild(li);
+        });
+    });
+    var uploadSubmitting = false;
+    function validateUpload() {
+        clearErrs(uploadForm);
+        var errs = [];
+        function need(cond, key, msg, control) { if (!cond) { setErr('jup', key, msg, control); errs.push(control); } }
+        need(!!jupPos.value && (jupPos.value !== '__other' || !!jupPosOther.value.trim()), 'position',
+            jupPos.value === '__other' ? 'Please tell us which position you\'re interested in.' : 'Please choose the position you\'re applying for.',
+            jupPos.value === '__other' ? jupPosOther : jupPos);
+        var name = document.getElementById('jup-name');
+        need(!!name.value.trim(), 'name', 'Please enter your full name.', name);
+        var email = document.getElementById('jup-email');
+        need(EMAIL_RE.test(email.value.trim()), 'email', email.value.trim() ? 'Please enter a valid email address, e.g. name@example.com.' : 'Please enter your email address.', email);
+        var phone = document.getElementById('jup-phone');
+        need(phoneOk(phone.value), 'phone', phone.value.trim() ? 'Please enter a valid phone number, e.g. 07700 900123.' : 'Please enter a phone number we can call you on.', phone);
+        var files = Array.prototype.slice.call(jupFiles.files || []);
+        var total = 0, fileErr = '';
+        if (!files.length) fileErr = 'Please attach your completed application form.';
+        else if (files.length > MAX_FORM_FILES) fileErr = 'Please attach no more than ' + MAX_FORM_FILES + ' files.';
+        files.forEach(function (f) { total += f.size; if (!fileErr) fileErr = fileProblem(f, 'Application form'); });
+        var cv = document.getElementById('jup-cv');
+        var cvFile = cv.files && cv.files[0];
+        if (cvFile) { total += cvFile.size; var cvErr = fileProblem(cvFile, 'CV'); need(!cvErr, 'cv', cvErr, cv); }
+        if (!fileErr && total > MAX_TOTAL) fileErr = 'Your files add up to ' + (total / 1048576).toFixed(1) + ' MB. The total limit is 15 MB - please send smaller copies.';
+        need(!fileErr, 'application_form', fileErr, jupFiles);
+        var consent = document.getElementById('jup-consent');
+        need(consent.checked, 'consent', 'Please tick to confirm.', consent);
+        return errs;
+    }
+    uploadForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (uploadSubmitting) return;
+        var feedback = document.getElementById('jup-feedback');
+        feedback.textContent = '';
+        feedback.className = 'careers-feedback';
+        var errs = validateUpload();
+        if (errs.length) {
+            feedback.textContent = errs.length === 1 ? 'Please fix the highlighted field above.' : 'Please fix the ' + errs.length + ' highlighted fields above.';
+            feedback.classList.add('is-error');
+            if (errs[0] && errs[0].focus) errs[0].focus();
+            return;
+        }
+        var fd = new FormData();
+        fd.append('position', positionValue(jupPos, jupPosOther));
+        fd.append('name', document.getElementById('jup-name').value.trim());
+        fd.append('email', document.getElementById('jup-email').value.trim());
+        fd.append('phone', document.getElementById('jup-phone').value.trim());
+        fd.append('message', document.getElementById('jup-message').value.trim());
+        fd.append('consent', '1');
+        fd.append('context_page', window.location.pathname);
+        Array.prototype.forEach.call(jupFiles.files, function (f) { fd.append('application_form', f); });
+        var cv = document.getElementById('jup-cv');
+        if (cv.files && cv.files[0]) fd.append('cv', cv.files[0]);
+
+        var btn = uploadForm.querySelector('button[type="submit"]');
+        var label = btn.textContent;
+        uploadSubmitting = true;
+        btn.disabled = true;
+        btn.setAttribute('aria-busy', 'true');
+        btn.textContent = 'Uploading...';
+        var result = await postForm(window.location.origin + '/api/apply-job-upload', { method: 'POST', body: fd });
+        if (result.ok) {
+            uploadModal.classList.add('is-submitted');
+            uploadForm.hidden = true;
+            document.getElementById('jup-success-ref').textContent = result.data.reference || '';
+            document.getElementById('jup-success').classList.add('show');
+            document.getElementById('jup-success-title').focus();
+            btn.textContent = label;
+            track('request_submission', { form: 'job_form_upload', request_id: result.data.request_id });
+            return;
+        }
+        uploadSubmitting = false;
+        btn.disabled = false;
+        btn.removeAttribute('aria-busy');
+        btn.textContent = label;
+        feedback.textContent = result.data.error || 'Upload failed. Please try again.';
+        feedback.classList.add('is-error');
+        var firstBad = showServerFieldErrors('jup', uploadForm, result.data.fields);
+        if (firstBad && firstBad.focus) firstBad.focus();
+    });
+
+    /* ── Reset after a successful submission once the modal is closed ── */
+    function resetAfterSuccess(modal) {
+        modal.classList.remove('is-submitted');
+        if (modal === fullModal) {
+            fullForm.reset();
+            fullForm.hidden = false;
+            document.getElementById('faf-success').classList.remove('show');
+            fullForm.querySelectorAll('.faf-other-input').forEach(function (el) { el.hidden = true; });
+            if (sigTyped) setTypedSig(false);
+            clearSig();
+            fullDirty = false;
+            fullSubmitting = false;
+            var b = fullForm.querySelector('button[type="submit"]');
+            b.disabled = false; b.removeAttribute('aria-busy');
+        } else {
+            uploadForm.reset();
+            uploadForm.hidden = false;
+            jupList.innerHTML = '';
+            jupPosOther.hidden = true;
+            document.getElementById('jup-success').classList.remove('show');
+            uploadSubmitting = false;
+            var b2 = uploadForm.querySelector('button[type="submit"]');
+            b2.disabled = false; b2.removeAttribute('aria-busy');
+        }
+    }
+
+    // Deep links: /?apply=<job title or id>#careers or /jobs/<id>?apply=online
+    try {
+        var params = new URLSearchParams(window.location.search);
+        var applyMode = params.get('apply');
+        if (applyMode) {
+            var jobTitle = params.get('job') || (document.body.getAttribute('data-job-title') || '');
+            if (applyMode === 'online') openFull(jobTitle);
+            else if (applyMode === 'upload') openUpload(jobTitle);
+            else openChooser(jobTitle);
+        }
+    } catch (e) { /* URLSearchParams unsupported: ignore */ }
+})();
+</script>

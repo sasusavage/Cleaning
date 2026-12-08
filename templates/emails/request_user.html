@@ -43,7 +43,7 @@
                         <td style="background-color: {% if is_survey_request %}#d97706{% elif payment and payment.is_paid %}#17a81a{% else %}#2ecc24{% endif %}; padding: 22px 40px; text-align: center;">
                             <span style="font-size: 30px; display: block; margin-bottom: 6px;">{% if is_survey_request %}📋{% elif payment and payment.is_paid %}💳{% else %}✅{% endif %}</span>
                             <h2 style="margin: 0; font-size: 19px; font-weight: 700; color: #ffffff; background-color: transparent;">
-                                {% if is_survey_request %}Survey Request Received{% elif payment and payment.is_paid %}Booking Confirmed — Payment Received{% else %}Request Received Successfully{% endif %}
+                                {% if request.request_type == 'job' %}Application Received{% elif is_survey_request %}Survey Request Received{% elif payment and payment.is_paid %}Booking Confirmed — Payment Received{% else %}Request Received Successfully{% endif %}
                             </h2>
                         </td>
                     </tr>
@@ -56,7 +56,9 @@
                                 Dear <strong style="color: #1a6fce;">{{ request.name }}</strong>,
                             </p>
                             <p class="dark-mode-text" style="margin: 0 0 28px; font-size: 14px; color: #6b7280; line-height: 1.7; background-color: #ffffff;">
-                                {% if is_survey_request %}
+                                {% if request.request_type == 'job' %}
+                                    Thank you for applying to join the Done-Well Cleaning team. We've received your application{% if request.job_position %} for <strong style="color: #1a6fce;">{{ request.job_position }}</strong>{% endif %} and our recruitment team will review it.{% if applicant_copy_attached %} A copy of your completed application is attached for your records.{% endif %}
+                                {% elif is_survey_request %}
                                     Thank you for your enquiry. This service requires an <strong style="color: #d97706;">on-site survey</strong> before we can provide pricing. One of our specialists will contact you to arrange a convenient time to visit your property. <strong>No payment is required at this stage.</strong>
                                 {% elif payment and payment.is_paid %}
                                     Your booking is confirmed and payment has been received. We look forward to serving you!
@@ -70,7 +72,7 @@
                             <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 20px; background-color: #eff6ff; border-radius: 10px; border-left: 4px solid #1a6fce;">
                                 <tr>
                                     <td style="padding: 14px 20px; background-color: #eff6ff;">
-                                        <p style="margin: 0 0 2px; font-size: 11px; color: #64748b; text-transform: uppercase; letter-spacing: 0.8px; background-color: #eff6ff;">Booking Reference</p>
+                                        <p style="margin: 0 0 2px; font-size: 11px; color: #64748b; text-transform: uppercase; letter-spacing: 0.8px; background-color: #eff6ff;">{% if request.request_type == 'job' %}Application Reference{% else %}Booking Reference{% endif %}</p>
                                         <p style="margin: 0; font-size: 20px; font-weight: 700; color: #1a6fce; letter-spacing: 1px; background-color: #eff6ff;">{{ request.ref_id }}</p>
                                     </td>
                                 </tr>
@@ -129,7 +131,7 @@
                             <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 20px; background-color: #f9fafb; border-radius: 10px; border: 1px solid #e5e7eb;">
                                 <tr>
                                     <td style="padding: 20px; background-color: #f9fafb;">
-                                        <h3 style="margin: 0 0 14px; font-size: 13px; font-weight: 700; color: #1a6fce; text-transform: uppercase; letter-spacing: 0.6px; background-color: #f9fafb;">📋 Booking Details</h3>
+                                        <h3 style="margin: 0 0 14px; font-size: 13px; font-weight: 700; color: #1a6fce; text-transform: uppercase; letter-spacing: 0.6px; background-color: #f9fafb;">📋 {% if request.request_type == 'job' %}Application Details{% else %}Booking Details{% endif %}</h3>
                                         <table width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size: 14px; background-color: #f9fafb;">
                                             {% if request.service_name %}
                                             <tr>
@@ -234,7 +236,20 @@
                                     <td style="padding: 20px; background-color: transparent;">
                                         <h3 style="margin: 0 0 14px; font-size: 13px; font-weight: 700; color: {% if is_survey_request %}#d97706{% else %}#1a6fce{% endif %}; background-color: transparent;">What happens next?</h3>
                                         <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: transparent;">
-                                            {% if is_survey_request %}
+                                            {% if request.request_type == 'job' %}
+                                            <tr><td style="padding: 6px 0; font-size: 14px; color: #4b5563; background-color: transparent;">
+                                                <span style="display: inline-block; width: 22px; height: 22px; background-color: #1a6fce; color: #fff; border-radius: 50%; text-align: center; line-height: 22px; font-size: 11px; font-weight: 700; margin-right: 10px;">1</span>
+                                                We'll review your application, usually within a few working days
+                                            </td></tr>
+                                            <tr><td style="padding: 6px 0; font-size: 14px; color: #4b5563; background-color: transparent;">
+                                                <span style="display: inline-block; width: 22px; height: 22px; background-color: #1a6fce; color: #fff; border-radius: 50%; text-align: center; line-height: 22px; font-size: 11px; font-weight: 700; margin-right: 10px;">2</span>
+                                                If your application is a good match, we'll contact you to arrange a chat or interview
+                                            </td></tr>
+                                            <tr><td style="padding: 6px 0; font-size: 14px; color: #4b5563; background-color: transparent;">
+                                                <span style="display: inline-block; width: 22px; height: 22px; background-color: #1a6fce; color: #fff; border-radius: 50%; text-align: center; line-height: 22px; font-size: 11px; font-weight: 700; margin-right: 10px;">3</span>
+                                                Before any work starts we'll check your right to work and references
+                                            </td></tr>
+                                            {% elif is_survey_request %}
                                             <tr><td style="padding: 6px 0; font-size: 14px; color: #4b5563; background-color: transparent;">
                                                 <span style="display: inline-block; width: 22px; height: 22px; background-color: #d97706; color: #fff; border-radius: 50%; text-align: center; line-height: 22px; font-size: 11px; font-weight: 700; margin-right: 10px;">1</span>
                                                 We'll call you within 24 hours to arrange a survey visit
@@ -313,7 +328,7 @@
                             {% endif %}
 
                             <!-- Cancel / reschedule -->
-                            {% if cancel_url and not (payment and payment.is_paid) and not is_survey_request %}
+                            {% if cancel_url and request.request_type != 'job' and not (payment and payment.is_paid) and not is_survey_request %}
                             <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 20px; background-color: #fef9c3; border-radius: 10px; border-left: 4px solid #f59e0b;">
                                 <tr>
                                     <td style="padding: 14px 20px; background-color: #fef9c3;">
