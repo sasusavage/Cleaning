@@ -16,6 +16,7 @@ import re
 import smtplib
 import base64
 import hashlib
+import unicodedata
 import hmac
 import traceback
 import math
@@ -7515,8 +7516,10 @@ def validate_job_file(file_storage, label):
 
 
 def _ascii_filename_part(text, max_length=60):
-    text = job_application_form._transliterate(str(text or ''))
-    return re.sub(r'[^A-Za-z0-9 .,()&\'-]+', ' ', text).strip()[:max_length].strip()
+    text = job_application_form._transliterate(str(text or '').replace('\u2019', "'").replace('\u2018', "'"))
+    text = ''.join(ch for ch in unicodedata.normalize('NFKD', text) if not unicodedata.combining(ch))
+    text = re.sub(r'[^A-Za-z0-9 .,()&\'-]+', ' ', text)
+    return re.sub(r'\s+', ' ', text).strip()[:max_length].strip()
 
 
 def _renamed_upload(file_storage, prefix):
