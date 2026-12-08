@@ -10,7 +10,7 @@
     <div class="nav__rail">
         <a class="nav__item nav__item--brand" href="{{ url_for('index') }}" title="{{ company_name }}">
             {% if company_logo_url %}
-            <img class="nav__brand-logo" src="{{ company_logo_url }}" alt="{{ company_name }} logo">
+            <img class="nav__brand-logo" src="{{ company_logo_url | cld_w(160) }}" alt="{{ company_name }} logo" height="40" decoding="async">
             {% endif %}
             <span class="nav__brand-text">{{ company_name }}</span>
         </a>
@@ -31,7 +31,7 @@
                 <div class="nav__dropdown-menu" id="services-nav-menu">
                     {% if services %}
                         {% for service in services %}
-                        <a class="nav__dropdown-link" href="{{ url_for('services_page') }}#service-{{ service.id }}">{{ service.name }}</a>
+                        <a class="nav__dropdown-link" href="{{ url_for('service_detail_page', service_id=service.id) }}">{{ service.name }}</a>
                         {% endfor %}
                     {% else %}
                         <a class="nav__dropdown-link" href="{{ url_for('services_page') }}">All Services</a>

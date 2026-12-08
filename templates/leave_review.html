@@ -3,28 +3,23 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    {% include '_seo_head.html' %}
     {% set company_name = site_settings.company_name if site_settings and site_settings.company_name else 'Done-Well Cleaning Limited' %}
     {% set company_logo = site_settings.logo_path if site_settings and site_settings.logo_path else '' %}
     {% set company_logo_url = (company_logo | media_url) if company_logo else '' %}
     <title>Leave a Review | {{ company_name }}</title>
     <meta name="description" content="Share your experience with {{ company_name }}. Leave us a review and help others discover our professional cleaning services.">
-    <meta name="robots" content="index, follow">
-    <link rel="canonical" href="https://done-wellcleaninglimited.org/leave-a-review">
+    <meta name="robots" content="noindex, follow">
+    <link rel="canonical" href="{{ seo.url('/leave-a-review') }}">
     <meta property="og:type" content="website">
-    <meta property="og:url" content="https://done-wellcleaninglimited.org/leave-a-review">
+    <meta property="og:url" content="{{ seo.url('/leave-a-review') }}">
     <meta property="og:title" content="Leave a Review | {{ company_name }}">
     <meta property="og:description" content="Had a great experience? Share your review and help others discover {{ company_name }}.">
-    <meta property="og:image" content="{{ company_logo_url or 'https://done-wellcleaninglimited.org/favicon/apple-touch-icon.png' }}">
+    <meta property="og:image" content="{{ company_logo_url or seo.url('/android-chrome-512x512.png') }}">
     <meta name="twitter:card" content="summary">
     <meta name="twitter:title" content="Leave a Review | {{ company_name }}">
     <meta name="twitter:description" content="Had a great experience? Share your review and help others discover {{ company_name }}.">
-    <meta name="twitter:image" content="{{ company_logo_url or 'https://done-wellcleaninglimited.org/favicon/apple-touch-icon.png' }}">
-    <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('favicon_asset', filename='apple-touch-icon.png') }}">
-    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('favicon_asset', filename='favicon-32x32.png') }}">
-    <link rel="shortcut icon" href="{{ url_for('favicon') }}">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <meta name="twitter:image" content="{{ company_logo_url or seo.url('/android-chrome-512x512.png') }}">
     <style>
         *, *::before, *::after { box-sizing: border-box; }
         body { margin: 0; font-family: 'Inter', Arial, sans-serif; background: #f0f4f8; color: #1f2937; min-height: 100vh; display: flex; flex-direction: column; }
@@ -52,11 +47,11 @@
         .google-cta:hover { background: #dbeafe; }
         .google-cta__icon { flex-shrink: 0; }
         .google-cta__text strong { display: block; font-size: 0.95rem; font-weight: 700; }
-        .google-cta__text span { font-size: 0.8rem; color: #6b7280; }
+        .google-cta__text span { font-size: 0.8rem; color: #4b5563; }
         .google-cta__arrow { margin-left: auto; color: #6b7280; font-size: 1.1rem; }
 
         /* Divider */
-        .divider { display: flex; align-items: center; gap: 0.75rem; margin: 0 0 1.5rem; color: #9ca3af; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+        .divider { display: flex; align-items: center; gap: 0.75rem; margin: 0 0 1.5rem; color: #6b7280; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
         .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: #e5e7eb; }
 
         /* Form */
@@ -95,8 +90,8 @@
         .success-box__google:hover { background: #1557b0; }
 
         /* Footer */
-        .page-footer { padding: 1.25rem; text-align: center; font-size: 0.8rem; color: #9ca3af; }
-        .page-footer a { color: #6b7280; }
+        .page-footer { padding: 1.25rem; text-align: center; font-size: 0.8rem; color: #4b5563; }
+        .page-footer a { color: #374151; }
     </style>
 </head>
 <body>

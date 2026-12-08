@@ -3,34 +3,35 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    {% include '_seo_head.html' %}
     {% set company_name = site_settings.company_name if site_settings and site_settings.company_name else 'Done-Well Cleaning Limited' %}
-    <title>{{ company_name }} | Cleaning Tips &amp; News</title>
-    <meta name="description" content="Cleaning tips, industry news and expert advice from {{ company_name }}.">
-    <meta name="robots" content="index, follow">
-    <link rel="canonical" href="https://done-wellcleaninglimited.org/blog">
+    {% set _page_title = 'Cleaning Tips & Advice | Done-Well Cleaning Blog' %}
+    {% set _meta_desc = 'Cleaning tips, how-to guides and advice for homes, rentals and offices from Done-Well Cleaning, professional cleaners in Stevenage and Hertfordshire.' %}
+    <title>{{ _page_title }}</title>
+    <meta name="description" content="{{ _meta_desc }}">
+    {# An empty blog is a thin page: keep it out of the index until the first post is published #}
+    <meta name="robots" content="{{ 'index, follow, max-image-preview:large' if posts else 'noindex, follow' }}">
+    <link rel="canonical" href="{{ seo.url('/blog') }}">
     {% set company_logo = site_settings.logo_path if site_settings and site_settings.logo_path else '' %}
     {% set company_logo_url = (company_logo | media_url) if company_logo else '' %}
-    <meta property="og:title" content="{{ company_name }} | Cleaning Tips &amp; News">
+    <meta property="og:title" content="{{ _page_title }}">
     <meta property="og:type" content="website">
-    <meta property="og:url" content="https://done-wellcleaninglimited.org/blog">
-    <meta property="og:description" content="Cleaning tips, industry news and expert advice from {{ company_name }}.">
+    <meta property="og:url" content="{{ seo.url('/blog') }}">
+    <meta property="og:description" content="{{ _meta_desc }}">
     {# Pick best og:image: first post image → logo → favicon #}
-    {% set _blog_url = 'https://done-wellcleaninglimited.org' %}
+    {% set _blog_url = seo.site_url %}
     {% set _first_post_img_raw = ('/' ~ posts[0].image_path) if posts and posts[0].image_path else '' %}
     {% set _first_post_img_abs = (_blog_url ~ _first_post_img_raw) if _first_post_img_raw else '' %}
     {% set _blog_logo_abs = company_logo_url if company_logo_url.startswith('http') else (_blog_url ~ company_logo_url) if company_logo_url else '' %}
-    {% set _blog_og_image = _first_post_img_abs or _blog_logo_abs or (_blog_url ~ '/favicon/apple-touch-icon.png') %}
+    {% set _blog_og_image = _first_post_img_abs or _blog_logo_abs or (_blog_url ~ '/android-chrome-512x512.png') %}
     <meta property="og:image" content="{{ _blog_og_image }}">
     <meta property="og:site_name" content="{{ company_name }}">
     <meta property="og:locale" content="en_GB">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="{{ company_name }} | Cleaning Tips &amp; News">
-    <meta name="twitter:description" content="Cleaning tips, industry news and expert advice from {{ company_name }}.">
+    <meta name="twitter:title" content="{{ _page_title }}">
+    <meta name="twitter:description" content="{{ _meta_desc }}">
     <meta name="twitter:image" content="{{ _blog_og_image }}">
-    <link rel="icon" href="/favicon/favicon.ico" sizes="any">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    {{ jsonld(seo_graph_blog_index(posts)) }}
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <style>
         *, *::before, *::after { box-sizing: border-box; }
@@ -63,24 +64,24 @@
         .blog-card__tag { background: #dcfce7; color: #166534; font-size: 0.72rem; font-weight: 600; padding: 0.2rem 0.55rem; border-radius: 2rem; text-transform: uppercase; letter-spacing: 0.03em; }
         .blog-card__title { font-size: 1.05rem; font-weight: 700; margin: 0 0 0.5rem; color: #111827; line-height: 1.4; }
         .blog-card__excerpt { font-size: 0.88rem; color: #6b7280; line-height: 1.65; flex: 1; margin: 0 0 1rem; }
-        .blog-card__meta { font-size: 0.78rem; color: #9ca3af; margin-bottom: 1rem; }
-        .blog-card__link { display: inline-flex; align-items: center; gap: 0.35rem; color: #16a34a; font-weight: 600; font-size: 0.88rem; transition: gap 0.15s; }
+        .blog-card__meta { font-size: 0.78rem; color: #6b7280; margin-bottom: 1rem; }
+        .blog-card__link { display: inline-flex; align-items: center; gap: 0.35rem; color: #15803d; font-weight: 600; font-size: 0.88rem; transition: gap 0.15s; }
         .blog-card__link:hover { gap: 0.6rem; }
 
         /* Empty */
-        .blog-empty { text-align: center; padding: 5rem 1rem; color: #9ca3af; }
+        .blog-empty { text-align: center; padding: 5rem 1rem; color: #6b7280; }
         .blog-empty h2 { font-size: 1.3rem; color: #374151; margin-bottom: 0.5rem; }
 
         /* Footer */
-        .blog-footer { text-align: center; padding: 2rem; font-size: 0.8rem; color: #9ca3af; border-top: 1px solid #f3f4f6; }
-        .blog-footer a { color: #16a34a; }
+        .blog-footer { text-align: center; padding: 2rem; font-size: 0.8rem; color: #6b7280; border-top: 1px solid #f3f4f6; }
+        .blog-footer a { color: #15803d; text-decoration: underline; }
     </style>
 </head>
 <body>
     {% include 'nav.html' %}
 
     <div style="max-width:1100px;margin:0 auto;padding:1rem 1.5rem 0;">
-        <a href="{{ url_for('index') }}" style="display:inline-flex;align-items:center;gap:0.35rem;color:var(--brand-green,#16a34a);font-weight:600;font-size:0.9rem;text-decoration:none;">
+        <a href="{{ url_for('index') }}" style="display:inline-flex;align-items:center;gap:0.35rem;color:var(--brand-green-dark,#15803d);font-weight:600;font-size:0.9rem;text-decoration:none;">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
             Back to Home
         </a>
@@ -97,7 +98,7 @@
             <article class="blog-card">
                 <a href="/blog/{{ post.slug }}">
                     {% if post.image_path %}
-                    <img class="blog-card__img" src="/{{ post.image_path }}" alt="{{ post.image_alt or post.title }}" loading="lazy">
+                    <img class="blog-card__img" src="/{{ post.image_path }}" alt="{{ post.image_alt or post.title }}" loading="lazy" decoding="async">
                     {% else %}
                     <div class="blog-card__img-placeholder" aria-hidden="true">🧹</div>
                     {% endif %}
@@ -119,7 +120,7 @@
                     <p class="blog-card__meta">{{ post.published_at.strftime('%d %B %Y') if post.published_at and post.published_at.strftime is defined else post.published_at }}</p>
                     {% endif %}
                     <div style="display:flex;align-items:center;gap:0.75rem;">
-                        <a class="blog-card__link" href="/blog/{{ post.slug }}">Read more →</a>
+                        <a class="blog-card__link" href="/blog/{{ post.slug }}">Read more<span class="sr-only"> about {{ post.title }}</span> →</a>
                         <button class="blog-share-btn" data-blog-url="/blog/{{ post.slug }}" data-blog-title="{{ post.title }}" aria-label="Share {{ post.title }}" title="Share" style="background:none;border:none;cursor:pointer;padding:0.25rem;display:flex;align-items:center;color:#6b7280;">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
                         </button>
