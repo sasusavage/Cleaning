@@ -178,15 +178,16 @@ def _add_security_headers(response):
     # Referrer policy
     response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
     # Content Security Policy — restrict resource loading to own origin + known CDNs
+    # (GA4 = googletagmanager/google-analytics, consent banner = termly.io; both only load when configured, see seo.py)
     response.headers.setdefault(
         'Content-Security-Policy',
         "default-src 'self'; "
-        "script-src 'self' 'unsafe-inline' https://js.stripe.com https://maps.googleapis.com https://app.termly.io https://www.googletagmanager.com https://cdn.jsdelivr.net https://api.tomtom.com; "
+        "script-src 'self' 'unsafe-inline' blob: https://js.stripe.com https://maps.googleapis.com https://app.termly.io https://*.termly.io https://www.googletagmanager.com https://cdn.jsdelivr.net https://api.tomtom.com; "
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://api.tomtom.com; "
         "font-src 'self' https://fonts.gstatic.com; "
-        "img-src 'self' data: blob: https://res.cloudinary.com https://maps.gstatic.com https://maps.googleapis.com https://*.tile.openstreetmap.org https://api.tomtom.com https://*.api.tomtom.com https://images.unsplash.com; "
-        "frame-src https://js.stripe.com https://www.google.com https://www.openstreetmap.org; "
-        "connect-src 'self' blob: https://api.stripe.com https://api.tomtom.com https://*.api.tomtom.com; "
+        "img-src 'self' data: blob: https://res.cloudinary.com https://maps.gstatic.com https://maps.googleapis.com https://*.tile.openstreetmap.org https://api.tomtom.com https://*.api.tomtom.com https://images.unsplash.com https://*.google-analytics.com https://*.googletagmanager.com https://*.termly.io; "
+        "frame-src https://js.stripe.com https://www.google.com https://www.openstreetmap.org https://*.termly.io; "
+        "connect-src 'self' blob: https://api.stripe.com https://api.tomtom.com https://*.api.tomtom.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.termly.io; "
         "worker-src 'self' blob:; "
         "media-src 'self' data:; "
         "object-src 'none'; "
