@@ -954,7 +954,7 @@ function renderPaymentTransactions(rows = []) {
 }
 
 async function retryPaymentTransaction(txId) {
-    if (!confirm('Check & Finalize: Click OK to automatically verify payment with Stripe and create the booking record.')) return;
+    if (!(await askConfirm('Check this payment with Stripe?', 'If Stripe shows it as paid, the booking record is created.', 'Check & finalise'))) return;
     let data = {};
     try {
         const res = await fetch(`/admin/api/payment-transactions/${txId}/retry`, {
@@ -973,7 +973,7 @@ async function retryPaymentTransaction(txId) {
         data = { error: 'Network error.' };
     }
     // Auto-check failed — offer force option if admin has verified in Stripe
-    if (confirm(`Auto-check result: ${data.error || 'Could not confirm payment automatically.'}\n\nHave you verified in your Stripe dashboard that this payment SUCCEEDED? Click OK to force-finalize the booking.`)) {
+    if (await askConfirm('Stripe could not confirm this payment', `${escapeHtml(data.error || 'Could not confirm payment automatically.')}<br><br>Only continue if your Stripe dashboard shows this payment as succeeded: the booking is then created without Stripe's confirmation.`, 'Create booking anyway', true)) {
         try {
             const res2 = await fetch(`/admin/api/payment-transactions/${txId}/retry`, {
                 method: 'POST',
@@ -1290,7 +1290,7 @@ async function saveOperatingBase(event) {
 
 async function deleteOperatingBase(baseId) {
     if (!baseId) return;
-    if (!confirm('Delete this operating base? This cannot be undone.')) return;
+    if (!(await askConfirm('Delete this operating base?', 'Travel fees are no longer worked out from it. This cannot be undone.', 'Delete base', true))) return;
     try {
         const res = await fetch(`/admin/api/operating-bases/${baseId}`, { method: 'DELETE' });
         const body = await res.json().catch(() => ({}));
@@ -1858,6 +1858,11 @@ async function setServiceVisibility(id, makeLive) {
     }
 }
 
+// Short form of confirmDialog for yes/no questions (message is HTML: escape anything user-supplied)
+function askConfirm(title, message = '', confirmText = 'Confirm', danger = false) {
+    return confirmDialog({ title, message, confirmText, danger });
+}
+
 // Promise-based confirmation dialog (replaces the browser's confirm())
 function confirmDialog({ title, message, confirmText = 'Confirm', cancelText = 'Cancel', danger = false, extraText = '', onExtra = null }) {
     return new Promise(resolve => {
@@ -2106,7 +2111,7 @@ window.handleReorderOption_modal = async function(optionId, direction, serviceId
 };
 
 window.handleDeleteServiceOption_modal = async function(optionId, serviceId) {
-    if (!confirm('Delete this option?')) return;
+    if (!(await askConfirm('Delete this option?', '', 'Delete', true))) return;
     try {
         const res = await fetch(`/admin/api/services/${serviceId}/options/${optionId}`, { method: 'DELETE' });
         const rb = await res.json().catch(() => ({}));
@@ -2715,7 +2720,7 @@ async function handleDeleteServiceOption(button, serviceId) {
         return;
     }
     const optionId = Number(row.getAttribute('data-option-id'));
-    if (!confirm('Delete this option?')) {
+    if (!(await askConfirm('Delete this option?', '', 'Delete', true))) {
         return;
     }
     try {
@@ -2830,7 +2835,7 @@ async function saveTenancyRate(row, rateId) {
 }
 
 async function deleteTenancyRate(rateId) {
-    if (!confirm('Delete this rate?')) return;
+    if (!(await askConfirm('Delete this rate?', '', 'Delete', true))) return;
     try {
         const res = await fetch(`/admin/api/pricing/tenancy/${rateId}`, { method: 'DELETE' });
         const body = await res.json().catch(() => ({}));
@@ -2923,7 +2928,7 @@ async function saveTier(row, tierId) {
 }
 
 async function deleteTier(tierId) {
-    if (!confirm('Delete this tier?')) return;
+    if (!(await askConfirm('Delete this tier?', '', 'Delete', true))) return;
     try {
         const res = await fetch(`/admin/api/pricing/tiers/${tierId}`, { method: 'DELETE' });
         const body = await res.json().catch(() => ({}));
@@ -2983,7 +2988,7 @@ async function saveItem(row, itemId) {
 }
 
 async function deleteItem(itemId) {
-    if (!confirm('Delete this item?')) return;
+    if (!(await askConfirm('Delete this item?', '', 'Delete', true))) return;
     try {
         const res = await fetch(`/admin/api/pricing/items/${itemId}`, { method: 'DELETE' });
         const body = await res.json().catch(() => ({}));
@@ -2997,7 +3002,11 @@ async function deleteItem(itemId) {
 
 async function loadTestimonials() {
     const res = await fetch('/api/testimonials?include_all=1');
-    const data = await res.json();
+    const data = await res.json().catch(() => []);
+    if (!res.ok || !Array.isArray(data)) {
+        showToast('Could not load testimonials.', 'error');
+        return;
+    }
     
     // Separate pending and approved
     const pending = data.filter(t => t.status === 'pending');
@@ -3016,7 +3025,7 @@ async function loadTestimonials() {
                 <td><strong>${escapeHtml(item.name)}</strong></td>
                 <td>${item.email ? escapeHtml(item.email) : '<em style="color:#9ca3af">Not provided</em>'}</td>
                 <td>${renderStars(item.rating || 5)}</td>
-                <td style="max-width: 300px;">${escapeHtml(item.message).substring(0, 100)}${item.message.length > 100 ? '...' : ''}</td>
+                <td style="max-width: 300px;">${escapeHtml(clipText(item.message, 100))}</td>
                 <td style="font-size: 0.85rem; color: #6b7280;">${formatDate(item.created_at)}</td>
                 <td style="white-space: nowrap;">
                     <button class="btn btn-sm" style="background: #059669; color: white;" onclick="approveTestimonial(${item.id})">Approve</button>
@@ -3035,15 +3044,21 @@ async function loadTestimonials() {
             <td>${item.id}</td>
             <td>${escapeHtml(item.name)}</td>
             <td>${renderStars(item.rating || 5)}</td>
-            <td style="max-width: 300px;">${escapeHtml(item.message).substring(0, 50)}...</td>
+            <td style="max-width: 300px;">${escapeHtml(clipText(item.message, 80))}</td>
             <td>${item.is_verified_customer ? '<span style="color: #059669; font-weight: 600;">Verified</span>' : '<span style="color: #9ca3af;">—</span>'}</td>
             <td>
                 <button class="btn btn-sm btn-primary" onclick="editTestimonial(${item.id})">Edit</button>
                 <button class="btn btn-sm btn-danger" onclick="deleteTestimonial(${item.id})">Delete</button>
             </td>
         </tr>
-    `).join('');
+    `).join('') || '<tr><td colspan="6" class="empty-state">No approved testimonials yet.</td></tr>';
     window.testimonialsData = data;
+}
+
+// Shorten before escaping: cutting escaped text could leave half an entity such as "&am".
+function clipText(value, max) {
+    const text = String(value || '');
+    return text.length > max ? text.slice(0, max - 1).trimEnd() + '…' : text;
 }
 
 function renderStars(rating) {
@@ -3061,7 +3076,7 @@ function formatDate(dateStr) {
 }
 
 async function approveTestimonial(id) {
-    if (!confirm('Approve this testimonial? It will be displayed on the website.')) return;
+    if (!(await askConfirm('Approve this testimonial?', 'It will be shown on the website.', 'Approve'))) return;
     try {
         const res = await fetch(`/api/testimonials/approve/${id}`, { method: 'POST' });
         const result = await res.json();
@@ -3077,7 +3092,7 @@ async function approveTestimonial(id) {
 }
 
 async function rejectTestimonial(id) {
-    if (!confirm('Reject this testimonial? It will be permanently deleted.')) return;
+    if (!(await askConfirm('Reject this testimonial?', 'It is permanently deleted.', 'Reject', true))) return;
     try {
         const res = await fetch(`/api/testimonials/reject/${id}`, { method: 'POST' });
         const result = await res.json();
@@ -3535,7 +3550,7 @@ function removeRoomCardImage() {
 }
 
 async function deleteRoomCard(cardId, serviceId) {
-    if (!confirm('Delete this room card?')) return;
+    if (!(await askConfirm('Delete this room card?', '', 'Delete', true))) return;
     try {
         const res = await fetch(`/admin/api/services/room-cards/${cardId}`, { method: 'DELETE' });
         if (!res.ok) throw new Error('Failed to delete card');
@@ -3622,7 +3637,7 @@ function editTestimonial(id) {
 }
 
 async function deleteTestimonial(id) {
-    if (confirm('Are you sure you want to delete this testimonial?')) {
+    if (await askConfirm('Delete this testimonial?', 'It is removed from the website.', 'Delete', true)) {
         const res = await fetch(`/api/testimonials/delete/${id}`, { method: 'DELETE' });
         if (res.ok) {
             loadTestimonials();
@@ -3635,19 +3650,24 @@ async function deleteTestimonial(id) {
 
 async function loadJobPositions() {
     const res = await fetch('/api/job-positions');
-    const data = await res.json();
+    const data = await res.json().catch(() => []);
     const tbody = document.querySelector('#positions-table tbody');
+    if (!res.ok || !Array.isArray(data)) {
+        showToast('Could not load job positions.', 'error');
+        return;
+    }
+    // Titles and descriptions are escaped: they were inserted as raw HTML before.
     tbody.innerHTML = data.map(item => `
         <tr>
-            <td>${item.id}</td>
-            <td>${item.title}</td>
-            <td>${item.description ? item.description.substring(0, 60) : '—'}</td>
-            <td>
-                <button class="btn btn-sm btn-primary" onclick="editJobPosition(${item.id})">Edit</button>
-                <button class="btn btn-sm btn-danger" onclick="deleteJobPosition(${item.id})">Delete</button>
+            <td>${Number(item.id)}</td>
+            <td>${escapeHtml(item.title || '')}</td>
+            <td>${item.description ? escapeHtml(clipText(item.description, 80)) : '—'}</td>
+            <td style="white-space: nowrap;">
+                <button class="btn btn-sm btn-primary" onclick="editJobPosition(${Number(item.id)})">Edit</button>
+                <button class="btn btn-sm btn-danger" onclick="deleteJobPosition(${Number(item.id)})">Delete</button>
             </td>
         </tr>
-    `).join('');
+    `).join('') || '<tr><td colspan="4" class="empty-state">No job positions yet. Add one to show it on the careers page.</td></tr>';
     window.jobPositionsData = data;
 }
 
@@ -3711,7 +3731,7 @@ function editJobPosition(id) {
 }
 
 async function deleteJobPosition(id) {
-    if (confirm('Are you sure you want to delete this job position?')) {
+    if (await askConfirm('Delete this job position?', 'It is removed from the careers page.', 'Delete', true)) {
         const res = await fetch(`/api/job-positions/delete/${id}`, { method: 'DELETE' });
         if (res.ok) {
             loadJobPositions();

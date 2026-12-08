@@ -266,3 +266,6 @@ body.bk-drawer-open { overflow: hidden; }
   justify-content: end;
 }
 #contracts-table .contract-actions .btn { white-space: nowrap; }
+
+/* The floating LIVE badge sat on top of the open drawer (visible over the timeline on phones) */
+body.bk-drawer-open .live-indicator { display: none; }
