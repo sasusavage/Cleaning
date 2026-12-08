@@ -11,54 +11,77 @@
         body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f0f4f8; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 2rem 1rem; }
         .card { background: #fff; border-radius: 1.25rem; box-shadow: 0 4px 32px rgba(0,0,0,0.10); max-width: 480px; width: 100%; overflow: hidden; }
         .card__header { padding: 2rem 2rem 1.5rem; text-align: center; }
-        .card__icon { font-size: 3rem; margin-bottom: 0.75rem; display: block; }
+        .card__icon { margin-bottom: 0.75rem; display: block; }
         .card__title { font-size: 1.4rem; font-weight: 800; color: #111827; margin-bottom: 0.25rem; }
-        .card__subtitle { font-size: 0.9rem; color: #6b7280; line-height: 1.6; }
+        .card__subtitle { font-size: 0.92rem; color: #4b5563; line-height: 1.6; }
         .card__body { padding: 0 2rem 2rem; }
-        .ref { font-size: 0.8rem; color: #9ca3af; margin-bottom: 1.25rem; text-align: center; }
+        .ref { font-size: 0.85rem; color: #6b7280; margin-bottom: 1.25rem; text-align: center; }
         .alert { border-radius: 0.6rem; padding: 1rem 1.25rem; margin-bottom: 1.25rem; font-size: 0.9rem; line-height: 1.6; }
         .alert--success { background: #dcfce7; color: #166534; border-left: 4px solid #16a34a; }
         .alert--error { background: #fee2e2; color: #991b1b; border-left: 4px solid #ef4444; }
+        .details { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 0.6rem; padding: 0.9rem 1.1rem; margin-bottom: 1rem; font-size: 0.9rem; color: #374151; line-height: 1.55; }
+        .cancel-form { margin-bottom: 0.65rem; }
         .actions { display: flex; flex-direction: column; gap: 0.65rem; }
-        .btn { display: block; text-align: center; padding: 0.8rem 1rem; border-radius: 0.6rem; font-weight: 600; font-size: 0.9rem; text-decoration: none; }
-        .btn--primary { background: #1a6fce; color: #fff; }
+        .btn { display: block; width: 100%; text-align: center; padding: 0.8rem 1rem; border-radius: 0.6rem; font-weight: 600; font-size: 0.9rem; text-decoration: none; font-family: inherit; }
+        .btn--primary { background: #16a34a; color: #fff; }
         .btn--ghost { background: transparent; border: 1.5px solid #d1d5db; color: #374151; }
-        .note { margin-top: 1.25rem; font-size: 0.78rem; color: #9ca3af; text-align: center; line-height: 1.6; }
+        .btn--danger { border: none; cursor: pointer; background: #dc2626; color: #fff; }
+        .btn:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+        .note { margin-top: 1.25rem; font-size: 0.82rem; color: #6b7280; text-align: center; line-height: 1.6; }
     </style>
 </head>
 <body>
-    <div class="card">
+    <main class="card">
         <div class="card__header">
-            <span class="card__icon">{% if cancelled %}✅{% elif error %}❌{% else %}🗓️{% endif %}</span>
+            <span class="card__icon" aria-hidden="true">
+                {% if cancelled %}<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                {% elif error %}<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                {% else %}<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#374151" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>{% endif %}
+            </span>
             <h1 class="card__title">
-                {% if cancelled %}Booking Cancelled
-                {% elif error %}Cannot Cancel
-                {% else %}Cancel Booking{% endif %}
+                {% if cancelled %}Booking cancelled
+                {% elif error %}Cannot cancel
+                {% else %}Cancel this booking?{% endif %}
             </h1>
             <p class="card__subtitle">
-                {% if cancelled %}Your booking has been successfully cancelled. We hope to serve you again soon.
+                {% if cancelled %}Your booking has been cancelled and our team has been told. We hope to help you again soon.
                 {% elif error %}We couldn't process this cancellation.
-                {% else %}Reference: <strong>{{ ref }}</strong>{% endif %}
+                {% else %}Please check the details below before you confirm.{% endif %}
             </p>
         </div>
         <div class="card__body">
-            {% if ref and not cancelled %}<p class="ref">Booking ref: <strong>{{ ref }}</strong></p>{% endif %}
+            {% if ref %}<p class="ref">Booking ref: <strong>{{ ref }}</strong></p>{% endif %}
 
             {% if error %}
-            <div class="alert alert--error">{{ error }}</div>
+            <div class="alert alert--error" role="alert">{{ error }}</div>
             {% elif cancelled %}
-            <div class="alert alert--success">Booking <strong>{{ ref }}</strong> has been cancelled. If you paid a deposit, please contact us to arrange a refund.</div>
+            <div class="alert alert--success" role="status">Booking <strong>{{ ref }}</strong> has been cancelled.</div>
+            {% elif booking %}
+            <div class="details">
+                {% for item in booking['items'] %}<p><strong>{{ item.service_name }}</strong>{% if item.detail %} &middot; {{ item.detail }}{% endif %}</p>{% endfor %}
+                {% if booking.date %}<p>{{ booking.date }}{% if booking.time %}, arrival {{ booking.time }}{% endif %}</p>{% endif %}
+                {% if booking.address %}<p>{{ booking.address }}</p>{% endif %}
+            </div>
+            <form method="post" action="/booking/cancel" class="cancel-form">
+                <input type="hidden" name="ref" value="{{ ref }}">
+                <input type="hidden" name="token" value="{{ token }}">
+                <button type="submit" class="btn btn--danger">Yes, cancel my booking</button>
+            </form>
             {% endif %}
 
             <div class="actions">
-                <a class="btn btn--primary" href="/">Back to Homepage</a>
-                <a class="btn btn--ghost" href="/services">Book a New Service</a>
+                {% if booking and not cancelled and not error %}
+                <a class="btn btn--ghost" href="/">No, keep my booking</a>
+                {% else %}
+                <a class="btn btn--primary" href="/">Back to homepage</a>
+                <a class="btn btn--ghost" href="/services">Book a new service</a>
+                {% endif %}
             </div>
 
             <p class="note">
-                Need to reschedule instead? Call us at <strong>{{ site_settings.company_phone or '(+44) 7795 595867' }}</strong> and we'll find a new time for you.
+                Need to reschedule instead? Call us on <strong>{{ site_settings.company_phone or '(+44) 7795 595867' }}</strong> and we'll find a new time for you.
             </p>
         </div>
-    </div>
+    </main>
 </body>
 </html>

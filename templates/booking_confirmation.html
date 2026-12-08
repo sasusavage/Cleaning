@@ -8,155 +8,193 @@
     <link rel="icon" href="/favicon/favicon.ico" sizes="any">
     <style>
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f0f4f8; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 2rem 1rem; }
-        .card { background: #fff; border-radius: 1.25rem; box-shadow: 0 4px 32px rgba(0,0,0,0.10); max-width: 540px; width: 100%; overflow: hidden; }
-        .card__header { background: {% if paid %}#16a34a{% else %}#1a6fce{% endif %}; padding: 2rem 2rem 1.75rem; text-align: center; color: #fff; }
-        .card__icon { font-size: 2.75rem; margin-bottom: 0.6rem; display: block; }
-        .card__title { font-size: 1.5rem; font-weight: 800; margin-bottom: 0.25rem; }
-        .card__subtitle { font-size: 0.92rem; opacity: 0.88; }
+        body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f0f4f8; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 2rem 1rem; color: #111827; }
+        .card { background: #fff; border-radius: 1.25rem; box-shadow: 0 4px 32px rgba(0,0,0,0.10); max-width: 560px; width: 100%; overflow: hidden; }
+        .card__header { background: #16a34a; padding: 2rem 2rem 1.75rem; text-align: center; color: #fff; }
+        .card__icon { display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; background: rgba(255,255,255,0.18); margin-bottom: 0.75rem; }
+        .card__title { font-size: 1.5rem; font-weight: 800; margin-bottom: 0.35rem; }
+        .card__subtitle { font-size: 0.95rem; opacity: 0.92; line-height: 1.5; }
         .card__body { padding: 1.75rem 2rem 2rem; }
         /* Reference */
-        .ref-box { background: #eff6ff; border-left: 4px solid #1a6fce; border-radius: 0.5rem; padding: 0.9rem 1.25rem; margin-bottom: 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-        .ref-box__label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: #6b7280; margin-bottom: 0.2rem; }
-        .ref-box__value { font-size: 1.4rem; font-weight: 800; color: #1a6fce; letter-spacing: 0.05em; }
-        .ref-box__copy { background: none; border: 1px solid #bfdbfe; border-radius: 6px; padding: 0.35rem 0.65rem; font-size: 0.75rem; color: #2563eb; cursor: pointer; font-weight: 600; white-space: nowrap; }
-        .ref-box__copy:hover { background: #eff6ff; }
+        .ref-box { background: #f0fdf4; border-left: 4px solid #16a34a; border-radius: 0.5rem; padding: 0.9rem 1.25rem; margin-bottom: 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+        .ref-box__label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: #4b5563; margin-bottom: 0.2rem; }
+        .ref-box__value { font-size: 1.35rem; font-weight: 800; color: #166534; letter-spacing: 0.05em; }
+        .ref-box__copy { background: #fff; border: 1px solid #86efac; border-radius: 6px; padding: 0.45rem 0.75rem; font-size: 0.8rem; color: #166534; cursor: pointer; font-weight: 600; white-space: nowrap; }
+        .ref-box__copy:hover, .ref-box__copy:focus-visible { background: #dcfce7; }
         /* Booking summary */
         .summary { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 0.75rem; padding: 1rem 1.25rem; margin-bottom: 1.25rem; }
-        .summary__title { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: #6b7280; font-weight: 700; margin-bottom: 0.75rem; }
-        .summary__row { display: flex; align-items: flex-start; gap: 0.6rem; font-size: 0.875rem; color: #374151; margin-bottom: 0.5rem; }
-        .summary__row:last-child { margin-bottom: 0; }
-        .summary__icon { flex-shrink: 0; color: #6b7280; margin-top: 1px; }
-        .summary__label { color: #6b7280; min-width: 4.5rem; }
+        .summary__title { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: #4b5563; font-weight: 700; margin-bottom: 0.75rem; }
+        .summary__items { list-style: none; margin-bottom: 0.75rem; }
+        .summary__item { display: flex; justify-content: space-between; gap: 1rem; padding: 0.5rem 0; border-bottom: 1px solid #eef0f3; font-size: 0.9rem; }
+        .summary__item:last-child { border-bottom: none; }
+        .summary__item-name { font-weight: 600; color: #111827; }
+        .summary__item-detail { display: block; font-size: 0.82rem; color: #4b5563; margin-top: 0.15rem; font-weight: 400; }
+        .summary__item-price { font-weight: 600; white-space: nowrap; color: #111827; }
+        .summary__row { display: flex; align-items: flex-start; gap: 0.6rem; font-size: 0.9rem; color: #374151; margin-bottom: 0.5rem; }
+        .summary__icon { flex-shrink: 0; color: #6b7280; margin-top: 2px; }
+        .summary__label { color: #4b5563; min-width: 4.75rem; }
         .summary__value { font-weight: 600; color: #111827; }
-        .summary__total { border-top: 1px solid #e5e7eb; margin-top: 0.75rem; padding-top: 0.75rem; display: flex; justify-content: space-between; font-size: 0.95rem; }
+        .summary__line { display: flex; justify-content: space-between; font-size: 0.88rem; color: #374151; padding-top: 0.35rem; }
+        .summary__total { border-top: 1px solid #e5e7eb; margin-top: 0.6rem; padding-top: 0.75rem; display: flex; justify-content: space-between; gap: 1rem; font-size: 1rem; }
         .summary__total-label { color: #374151; font-weight: 600; }
-        .summary__total-value { font-weight: 800; color: {% if paid %}#16a34a{% else %}#1a6fce{% endif %}; }
+        .summary__total-value { font-weight: 800; color: #166534; text-align: right; }
         /* Steps */
         .steps { margin-bottom: 1.5rem; }
-        .steps__title { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: #374151; margin-bottom: 0.6rem; }
-        .step { display: flex; align-items: flex-start; gap: 0.65rem; margin-bottom: 0.55rem; font-size: 0.875rem; color: #374151; }
-        .step__num { flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%; background: {% if paid %}#16a34a{% else %}#1a6fce{% endif %}; color: #fff; font-size: 0.62rem; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+        .steps__title { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: #374151; margin-bottom: 0.6rem; }
+        .step { display: flex; align-items: flex-start; gap: 0.65rem; margin-bottom: 0.55rem; font-size: 0.9rem; color: #374151; line-height: 1.45; }
+        .step__num { flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; background: #16a34a; color: #fff; font-size: 0.7rem; font-weight: 700; display: flex; align-items: center; justify-content: center; }
         /* Actions */
         .actions { display: flex; flex-direction: column; gap: 0.65rem; margin-bottom: 1.25rem; }
-        .btn { display: block; text-align: center; padding: 0.8rem 1rem; border-radius: 0.6rem; font-weight: 600; font-size: 0.9rem; text-decoration: none; }
-        .btn--primary { background: {% if paid %}#16a34a{% else %}#1a6fce{% endif %}; color: #fff; }
+        .btn { display: flex; align-items: center; justify-content: center; gap: 0.5rem; text-align: center; padding: 0.8rem 1rem; border-radius: 0.6rem; font-weight: 600; font-size: 0.9rem; text-decoration: none; }
+        .btn--primary { background: #16a34a; color: #fff; }
         .btn--ghost { background: transparent; border: 1.5px solid #d1d5db; color: #374151; }
-        .note { font-size: 0.78rem; color: #9ca3af; text-align: center; line-height: 1.6; }
-        @media (max-width: 480px) { .card__body { padding: 1.25rem; } }
+        .btn--quiet { font-size: 0.85rem; padding: 0.6rem 1rem; color: #4b5563; border-color: #e5e7eb; }
+        .btn:focus-visible, .ref-box__copy:focus-visible { outline: 3px solid #86efac; outline-offset: 2px; }
+        .note { font-size: 0.82rem; color: #6b7280; text-align: center; line-height: 1.6; }
+        @media (max-width: 480px) { .card__body { padding: 1.25rem; } .card__header { padding: 1.5rem 1.25rem; } }
     </style>
 </head>
 <body>
-    <div class="card">
+    <main class="card">
+        {% set is_survey = booking and booking.is_survey %}
         <div class="card__header">
-            <span class="card__icon">{% if paid %}✅{% else %}📋{% endif %}</span>
-            <h1 class="card__title">{% if paid %}Booking Confirmed!{% else %}Request Received!{% endif %}</h1>
+            <span class="card__icon" aria-hidden="true">
+                {% if paid %}
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                {% else %}
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                {% endif %}
+            </span>
+            <h1 class="card__title">
+                {% if paid %}Booking confirmed{% elif is_survey %}Survey request received{% else %}Booking request received{% endif %}
+            </h1>
             <p class="card__subtitle">
-                {% if name %}Hi {{ name }} — {% endif %}
-                {% if paid %}your payment is confirmed and your booking is locked in.
-                {% else %}we've got your request and will be in touch within 24 hours.{% endif %}
+                {% if name %}Thank you, {{ name }}. {% endif %}
+                {% if paid %}Your payment has gone through and your booking is confirmed.
+                {% elif is_survey %}We'll call you to arrange a free survey visit, then send you a quote. Nothing to pay now.
+                {% else %}We've received your request and will call you within 24 hours to confirm.{% endif %}
             </p>
         </div>
         <div class="card__body">
-
             {% if ref %}
             <div class="ref-box">
                 <div>
-                    <div class="ref-box__label">Booking Reference</div>
+                    <div class="ref-box__label">Booking reference</div>
                     <div class="ref-box__value" id="booking-ref">{{ ref }}</div>
                 </div>
-                <button class="ref-box__copy" onclick="copyRef()" id="copy-ref-btn" title="Copy reference number">Copy</button>
+                <button type="button" class="ref-box__copy" onclick="copyRef()" id="copy-ref-btn" aria-label="Copy booking reference">Copy</button>
             </div>
             {% endif %}
 
-            {% if service or booking_date or booking_time or booking_total %}
-            <div class="summary">
-                <div class="summary__title">Your Booking Summary</div>
-                {% if service %}
+            {% if booking %}
+            <section class="summary" aria-labelledby="summary-title">
+                <h2 class="summary__title" id="summary-title">Your booking</h2>
+                <ul class="summary__items">
+                    {% for item in booking['items'] %}
+                    <li class="summary__item">
+                        <span class="summary__item-name">{{ item.service_name }}{% if item.detail %}<span class="summary__item-detail">{{ item.detail }}</span>{% endif %}</span>
+                        <span class="summary__item-price">{{ item.price_label }}</span>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% if booking.date %}
                 <div class="summary__row">
-                    <svg class="summary__icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-                    <span class="summary__label">Service</span>
-                    <span class="summary__value">{{ service }}</span>
+                    <svg class="summary__icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                    <span class="summary__label">{% if is_survey %}Preferred{% else %}Date{% endif %}</span>
+                    <span class="summary__value">{{ booking.date }}</span>
                 </div>
                 {% endif %}
-                {% if booking_date %}
+                {% if booking.time %}
                 <div class="summary__row">
-                    <svg class="summary__icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                    <span class="summary__label">Date</span>
-                    <span class="summary__value">{{ booking_date }}</span>
-                </div>
-                {% endif %}
-                {% if booking_time %}
-                <div class="summary__row">
-                    <svg class="summary__icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    <svg class="summary__icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
                     <span class="summary__label">Arrival</span>
-                    <span class="summary__value">{{ booking_time }}</span>
+                    <span class="summary__value">{{ booking.time }}</span>
                 </div>
                 {% endif %}
-                {% if booking_total %}
+                {% if booking.frequency %}
+                <div class="summary__row">
+                    <svg class="summary__icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                    <span class="summary__label">Repeats</span>
+                    <span class="summary__value">{{ booking.frequency }}</span>
+                </div>
+                {% endif %}
+                {% if booking.address %}
+                <div class="summary__row">
+                    <svg class="summary__icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                    <span class="summary__label">Address</span>
+                    <span class="summary__value">{{ booking.address }}</span>
+                </div>
+                {% endif %}
+                {% if booking.travel_fee %}
+                <div class="summary__line"><span>Logistics &amp; area fee</span><span>{{ booking.travel_fee }}</span></div>
+                {% endif %}
+                {% if booking.discount %}
+                <div class="summary__line"><span>Pay-now discount</span><span>-{{ booking.discount }}</span></div>
+                {% endif %}
                 <div class="summary__total">
-                    <span class="summary__total-label">{% if paid %}Total Paid{% else %}Estimated Total{% endif %}</span>
-                    <span class="summary__total-value">{{ booking_total }}</span>
+                    <span class="summary__total-label">{% if paid %}Total paid{% elif booking.total %}Total to pay on the day{% else %}Price{% endif %}</span>
+                    <span class="summary__total-value">{% if booking.total %}{{ booking.total }}{% elif is_survey %}Confirmed after the survey{% else %}We'll send you a quote{% endif %}</span>
                 </div>
-                {% endif %}
-            </div>
+            </section>
             {% endif %}
 
             <div class="steps">
-                <div class="steps__title">What happens next</div>
+                <h2 class="steps__title">What happens next</h2>
                 {% if paid %}
-                <div class="step"><span class="step__num">1</span><span>A confirmation email is on its way to you with all the details.</span></div>
-                <div class="step"><span class="step__num">2</span><span>Our team will confirm your exact arrival window by phone.</span></div>
-                <div class="step"><span class="step__num">3</span><span>Sit back — we'll handle everything on the day!</span></div>
+                <div class="step"><span class="step__num">1</span><span>A confirmation email with all the details is on its way to you.</span></div>
+                <div class="step"><span class="step__num">2</span><span>Our team will call to confirm your arrival window.</span></div>
+                <div class="step"><span class="step__num">3</span><span>We arrive with everything needed on the day.</span></div>
+                {% elif is_survey %}
+                <div class="step"><span class="step__num">1</span><span>Check your email: a copy of your request and reference is on its way.</span></div>
+                <div class="step"><span class="step__num">2</span><span>We'll call you within 24 hours to arrange the survey visit.</span></div>
+                <div class="step"><span class="step__num">3</span><span>You get a written quote. Nothing is booked or charged until you approve it.</span></div>
                 {% else %}
-                <div class="step"><span class="step__num">1</span><span>Check your email — a confirmation with your reference is on its way.</span></div>
-                <div class="step"><span class="step__num">2</span><span>We'll call you within 24 hours to confirm and schedule the visit.</span></div>
-                <div class="step"><span class="step__num">3</span><span>Once confirmed, relax — we've got it from here!</span></div>
+                <div class="step"><span class="step__num">1</span><span>Check your email: a copy of your booking and reference is on its way.</span></div>
+                <div class="step"><span class="step__num">2</span><span>We'll call you within 24 hours to confirm the date and time.</span></div>
+                <div class="step"><span class="step__num">3</span><span>{% if booking and booking.total %}You pay on the day, once the job is done.{% else %}We'll confirm the price with you before any work starts.{% endif %}</span></div>
                 {% endif %}
             </div>
-
             <div class="actions">
-                <a class="btn btn--primary" href="/">Back to Homepage</a>
+                <a class="btn btn--primary" href="/">Back to homepage</a>
                 {% if gcal_url %}
-                <a class="btn btn--ghost" href="{{ gcal_url }}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;gap:0.5rem;">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                <a class="btn btn--ghost" href="{{ gcal_url }}" target="_blank" rel="noopener">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
                     Add to Google Calendar
                 </a>
                 {% endif %}
                 {% if ics_data %}
-                <a class="btn btn--ghost" href="data:text/calendar;charset=utf8,{{ ics_data | urlencode }}" download="cleaning-appointment.ics" style="font-size:0.85rem;color:#6b7280;">
-                    Add to Apple / Outlook Calendar (.ics)
+                <a class="btn btn--ghost btn--quiet" href="data:text/calendar;charset=utf8,{{ ics_data | urlencode }}" download="cleaning-appointment.ics">
+                    Add to Apple / Outlook calendar (.ics)
                 </a>
                 {% endif %}
-                {% if ref and cancel_token and not paid %}
-                <a class="btn btn--ghost" href="/booking/cancel?ref={{ ref }}&token={{ cancel_token }}" style="font-size:0.82rem;padding:0.6rem 1rem;color:#6b7280;border-color:#e5e7eb;">Need to cancel? Click here</a>
+                {% if ref and cancel_token %}
+                <a class="btn btn--ghost btn--quiet" href="/booking/cancel?ref={{ ref }}&amp;token={{ cancel_token }}">Need to cancel?</a>
                 {% endif %}
             </div>
-
             <p class="note">
-                Quote your reference <strong>{{ ref }}</strong> if you call or email us.<br>
+                {% if ref %}Quote your reference <strong>{{ ref }}</strong> if you call or email us.<br>{% endif %}
                 <strong>{{ site_settings.company_phone or '(+44) 7795 595867' }}</strong>
             </p>
         </div>
-    </div>
+    </main>
     <script>
     function copyRef() {
         var ref = document.getElementById('booking-ref');
         var btn = document.getElementById('copy-ref-btn');
         if (!ref || !btn) return;
-        if (navigator.clipboard) {
-            navigator.clipboard.writeText(ref.textContent.trim()).then(function() {
-                btn.textContent = '✓ Copied';
-                setTimeout(function() { btn.textContent = 'Copy'; }, 2000);
-            });
+        var done = function () {
+            btn.textContent = 'Copied';
+            setTimeout(function () { btn.textContent = 'Copy'; }, 2000);
+        };
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(ref.textContent.trim()).then(done);
         } else {
             var ta = document.createElement('textarea');
             ta.value = ref.textContent.trim();
             ta.style.position = 'fixed'; ta.style.opacity = '0';
             document.body.appendChild(ta); ta.select();
             document.execCommand('copy'); document.body.removeChild(ta);
-            btn.textContent = '✓ Copied';
-            setTimeout(function() { btn.textContent = 'Copy'; }, 2000);
+            done();
         }
     }
     </script>
