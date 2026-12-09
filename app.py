@@ -117,6 +117,9 @@ def _block_non_asset_static_files():
     if request.endpoint != 'static':
         return None
     filename = ((request.view_args or {}).get('filename') or '').replace('\\', '/').lstrip('/')
+    indexnow_key = (os.getenv('INDEXNOW_KEY') or '').strip()
+    if indexnow_key and filename == f'{indexnow_key}.txt':
+        return None  # IndexNow key file, answered by seo.py's before_request
     parts = [p for p in filename.split('/') if p]
     extension = filename.rsplit('.', 1)[-1].lower() if '.' in (parts[-1] if parts else '') else ''
     if (not parts or any(p.startswith('.') for p in parts)
