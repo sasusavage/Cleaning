@@ -8,7 +8,7 @@
 
     const STATUS_LABELS = {
         draft: 'Draft', survey_needed: 'Survey needed', pending: 'Pending',
-        in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled'
+        in_progress: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled'
     };
     const TYPE_LABELS = { service: 'Booking', job: 'Job application', general: 'Enquiry' };
     const METHOD_LABELS = {
@@ -494,7 +494,7 @@
                 <button type="submit" class="btn btn-primary btn-sm">Send quote</button></form>`;
             html += btn('cancelled', 'Cancel request', 'btn-danger');
         } else if (s === 'pending') {
-            html += btn('in_progress', isService ? 'Confirm booking' : 'Mark in progress', 'btn-primary');
+            html += btn('in_progress', isService ? 'Confirm booking' : 'Mark confirmed', 'btn-primary');
             if (isService) html += btn('completed', 'Mark completed');
             html += btn('cancelled', isService ? 'Cancel booking' : 'Close', 'btn-danger');
         } else if (s === 'in_progress') {

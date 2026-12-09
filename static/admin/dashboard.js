@@ -468,7 +468,7 @@ function renderCharts(data) {
         statusChart = new Chart(statusCtx, {
             type: 'doughnut',
             data: {
-                labels: ['Pending', 'In Progress', 'Completed', 'Cancelled', 'Survey Needed'],
+                labels: ['Pending', 'Confirmed', 'Completed', 'Cancelled', 'Survey Needed'],
                 datasets: [{
                     data: [
                         statusData.pending || 0,

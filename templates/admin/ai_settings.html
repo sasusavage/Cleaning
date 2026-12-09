@@ -392,16 +392,7 @@
                 </div>
             </div>
 
-            <div class="card">
-                <h2 class="card__title">Telegram Integration</h2>
-                <p class="card__desc">Control which Telegram users can access the AI assistant.</p>
-
-                <div class="form-group">
-                    <label for="allowed_chat_ids">Allowed Chat IDs</label>
-                    <input type="text" id="allowed_chat_ids" name="allowed_chat_ids" placeholder="123456789, 987654321">
-                    <p class="form-hint">Comma-separated list of Telegram chat IDs that can use AI commands. Leave empty to allow all. Send /chatid to the bot to get your ID.</p>
-                </div>
-            </div>
+            <input type="hidden" id="allowed_chat_ids" name="allowed_chat_ids">
 
             <div style="display: flex; gap: 0.75rem; justify-content: flex-end;">
                 <button type="button" class="btn btn--outline" onclick="loadSettings()">Reset</button>
@@ -415,7 +406,7 @@
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
                 Telegram Webhook Setup
             </h2>
-            <p class="card__desc">Configure webhook to receive messages from Telegram. Make sure your bot token is set in <a href="{{ url_for('admin_telegram_settings') }}">Telegram Settings</a> first.</p>
+            <p class="card__desc">The bot uses TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID from the Render environment and registers its webhook automatically on each deploy. It only answers in that chat. Use Re-register if the status below shows a problem.</p>
             
             <div class="form-group">
                 <label>Webhook Status</label>
@@ -424,11 +415,6 @@
                 </div>
             </div>
             
-            <div class="form-group">
-                <label for="webhook_base_url">Your Server URL</label>
-                <input type="text" id="webhook_base_url" placeholder="https://yourdomain.com">
-                <p class="form-hint">Enter your public server URL (must be HTTPS for Telegram webhooks). For local testing, use ngrok.</p>
-            </div>
             
             <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
                 <button type="button" class="btn btn--outline" onclick="checkWebhook()">
@@ -437,7 +423,7 @@
                 </button>
                 <button type="button" class="btn btn--primary" onclick="setWebhook()">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-                    Set Webhook
+                    Re-register Webhook
                 </button>
             </div>
         </div>
@@ -708,12 +694,13 @@
                 if (data.ok && data.result) {
                     const info = data.result;
                     if (info.url) {
+                        const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
                         statusDiv.innerHTML = `
-                            <div style="color: var(--success);">Webhook Active</div>
+                            <div style="color: ${info.points_here ? 'var(--success)' : 'var(--error)'};">${info.points_here ? 'Connected to this website' : 'Points at a different server'}</div>
                             <div style="margin-top: 0.5rem; font-size: 0.85rem; color: var(--muted);">
-                                URL: ${info.url}<br>
-                                Pending updates: ${info.pending_update_count || 0}
-                                ${info.last_error_message ? `<br><span style="color: var(--error);">Last error: ${info.last_error_message}</span>` : ''}
+                                URL: ${esc(info.url)}<br>
+                                Pending updates: ${Number(info.pending_update_count || 0)}
+                                ${info.last_error_message ? `<br><span style="color: var(--error);">Last error: ${esc(info.last_error_message)}</span>` : ''}
                             </div>
                         `;
                     } else {
@@ -728,18 +715,6 @@
         }
         
         async function setWebhook() {
-            const baseUrl = document.getElementById('webhook_base_url').value.trim();
-            
-            if (!baseUrl) {
-                showToast('Please enter your server URL', 'error');
-                return;
-            }
-            
-            if (!baseUrl.startsWith('https://')) {
-                showToast('URL must start with https:// (Telegram requirement)', 'error');
-                return;
-            }
-            
             const statusDiv = document.getElementById('webhook-status');
             statusDiv.innerHTML = '<span style="color: var(--muted);">Setting webhook...</span>';
             
@@ -747,16 +722,13 @@
                 const res = await fetch('/admin/api/telegram/set-webhook', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ base_url: baseUrl }) });
+                    body: '{}' });
                 const data = await res.json();
                 
                 if (data.success) {
                     showToast('Webhook set successfully!', 'success');
                     statusDiv.innerHTML = `
-                        <div style="color: var(--success);">Webhook Set!</div>
-                        <div style="margin-top: 0.5rem; font-size: 0.85rem; color: var(--muted);">
-                            ${data.webhook_url}
-                        </div>
+                        <div style="color: var(--success);">Connected to this website</div>
                     `;
                 } else {
                     showToast(data.message || 'Failed to set webhook', 'error');

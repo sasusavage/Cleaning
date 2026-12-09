@@ -405,7 +405,7 @@ BASE64_PREFIX = 'base64::'
 REQUEST_STATUSES = {'pending', 'in_progress', 'completed', 'cancelled', 'survey_needed', 'draft'}
 REQUEST_STATUS_LABELS = {
     'pending': 'Pending',
-    'in_progress': 'In Progress',
+    'in_progress': 'Confirmed',
     'completed': 'Completed',
     'cancelled': 'Cancelled',
     'survey_needed': 'Survey Needed',
@@ -5635,12 +5635,47 @@ def _dm_merge_domestic_why_cards(cursor):
         cursor.execute("INSERT INTO site_content (section_key, content_json, is_active) VALUES ('why_choose_us', %s, '1')", (payload,))
 
 
+def _dm_remove_sample_testimonials(cursor):
+    """The homepage showed three sample reviews ('Sarah K., Midtown', 'Linda M., Westside',
+    'Kwame A., Downtown') that were never from real customers. Showing invented reviews is
+    banned under the DMCC Act 2024 (Sch. 20), so remove them. Real reviews are untouched."""
+    cursor.execute("SELECT to_regclass('public.testimonials')")
+    row = cursor.fetchone()
+    if not row or not (row[0] if not isinstance(row, dict) else list(row.values())[0]):
+        return
+    cursor.execute(
+        """
+        DELETE FROM testimonials
+        WHERE (name ILIKE 'Sarah K.%%Midtown%%' AND message ILIKE '%%spotless apartment%%')
+           OR (name ILIKE 'Linda M.%%Westside%%' AND message ILIKE '%%extra mile%%')
+           OR (name ILIKE 'Kwame A.%%Downtown%%' AND message ILIKE '%%office routine%%')
+        """
+    )
+
+
+def _dm_fix_careers_title_and_insurance_placeholder(cursor):
+    """Careers headline read 'we are for looking'; the insurance FAQ said 'up to £X million'."""
+    cursor.execute(
+        "UPDATE site_content SET content_text = regexp_replace(content_text, 'are for looking', 'are looking for', 'gi') "
+        "WHERE section_key = 'careers_title' AND content_text ~* 'are for looking'"
+    )
+    cursor.execute("SELECT to_regclass('public.faqs')")
+    row = cursor.fetchone()
+    if row and (row[0] if not isinstance(row, dict) else list(row.values())[0]):
+        cursor.execute(
+            "UPDATE faqs SET answer = regexp_replace(answer, '\\s*up to £\\s*X\\s*million', '', 'gi') "
+            "WHERE answer ~* 'up to £\\s*X\\s*million'"
+        )
+
+
 _DATA_MIGRATIONS = [
     ('2026_11_tier_min_hours_from_names', _dm_tier_min_hours_from_names),
     ('2026_11_room_names_staff_labels', _dm_clean_room_names_and_staff_labels),
     ('2026_11_residential_oneoff_size_picker', _dm_residential_oneoff_size_picker),
     ('2026_11_airbnb_minimums_laundry_service', _dm_airbnb_minimums_and_laundry),
     ('2026_11_merge_domestic_why_cards', _dm_merge_domestic_why_cards),
+    ('2026_12_remove_sample_testimonials', _dm_remove_sample_testimonials),
+    ('2026_12_careers_title_insurance_placeholder', _dm_fix_careers_title_and_insurance_placeholder),
 ]
 _data_migrations_done = False
 _data_migrations_lock = threading.Lock()
@@ -6933,7 +6968,44 @@ def ensure_telegram_settings_schema():
         conn.close()
 
 
+def telegram_credentials():
+    """The bot token and chat ID come only from the environment (Render):
+    TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID. Nothing else is ever used."""
+    return (os.getenv('TELEGRAM_BOT_TOKEN') or '').strip(), (os.getenv('TELEGRAM_CHAT_ID') or '').strip()
+
+
+def _telegram_derived_secret(bot_token, label, length):
+    return hmac.new(bot_token.encode('utf-8'), f'donewell-telegram-{label}'.encode('utf-8'),
+                    hashlib.sha256).hexdigest()[:length]
+
+
+def telegram_webhook_path_secret(bot_token):
+    """Webhook URL path part: derived from the token so the token itself never appears in a URL."""
+    return _telegram_derived_secret(bot_token, 'webhook-path', 40)
+
+
+def telegram_webhook_header_secret(bot_token):
+    """Sent by Telegram in X-Telegram-Bot-Api-Secret-Token on every webhook call."""
+    return _telegram_derived_secret(bot_token, 'webhook-header', 64)
+
+
+def _apply_telegram_env(settings):
+    bot_token, chat_id = telegram_credentials()
+    settings['bot_token'] = bot_token
+    settings['chat_id'] = chat_id
+    settings['is_active'] = bool(bot_token and chat_id)
+    return settings
+
+
 def fetch_telegram_settings():
+    try:
+        return _apply_telegram_env(_fetch_telegram_settings_row())
+    except Exception:
+        app.logger.warning('Telegram notification preferences could not be loaded; using defaults.')
+        return _apply_telegram_env(DEFAULT_TELEGRAM_SETTINGS.copy())
+
+
+def _fetch_telegram_settings_row():
     ensure_telegram_settings_schema()
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
@@ -6980,17 +7052,11 @@ def update_telegram_settings(payload):
     if not payload:
         raise ValueError('No data provided.')
 
-    bot_token = sanitize_text(payload.get('bot_token'), 255)
-    chat_id = sanitize_text(payload.get('chat_id'), 128)
-    is_active = 1 if str_to_bool(payload.get('is_active')) else 0
     notify_email_success = 1 if str_to_bool(payload.get('notify_email_success')) else 0
     notify_email_error = 1 if str_to_bool(payload.get('notify_email_error')) else 0
     notify_admin_login = 1 if str_to_bool(payload.get('notify_admin_login')) else 0
     notify_login_failure = 1 if str_to_bool(payload.get('notify_login_failure')) else 0
     notify_error_logs = 1 if str_to_bool(payload.get('notify_error_logs')) else 0
-
-    if is_active and (not bot_token or not chat_id):
-        raise ValueError('Bot token and chat ID are required when Telegram notifications are active.')
 
     conn = None
     cursor = None
@@ -7000,10 +7066,7 @@ def update_telegram_settings(payload):
         cursor.execute(
             """
             UPDATE telegram_settings
-            SET bot_token=%s,
-                chat_id=%s,
-                is_active=%s,
-                notify_email_success=%s,
+            SET notify_email_success=%s,
                 notify_email_error=%s,
                 notify_admin_login=%s,
                 notify_login_failure=%s,
@@ -7011,14 +7074,11 @@ def update_telegram_settings(payload):
             WHERE id = 1
             """,
             (
-                bot_token or None,
-                chat_id or None,
-                is_active,
-                notify_email_success,
-                notify_email_error,
-                notify_admin_login,
-                notify_login_failure,
-                notify_error_logs
+                bool(notify_email_success),
+                bool(notify_email_error),
+                bool(notify_admin_login),
+                bool(notify_login_failure),
+                bool(notify_error_logs)
             )
         )
         conn.commit()
@@ -7092,9 +7152,15 @@ def fetch_telegram_message_log(limit=50):
 def telegram_send_message(bot_token, chat_id, text, source, parse_mode=None, disable_notification=False, timeout=8):
     """Send one Telegram message. Returns (ok, status_code_or_none, response_text)."""
     text = _TG_INVISIBLE_RE.sub('', str(text or '')).strip()
-    if not text:
-        _record_telegram_send(source, chat_id, '', False, 'skipped: no visible text')
+    visible = _strip_telegram_html(text) if parse_mode else text
+    if not re.search(r'[A-Za-z0-9]', visible or ''):
+        # Empty, whitespace, tags or emoji only: never send a message that reads as blank
+        _record_telegram_send(source, chat_id, text, False, 'skipped: no readable text')
         return False, None, 'blank message skipped'
+    env_token, env_chat_id = telegram_credentials()
+    if not bot_token or bot_token != env_token or str(chat_id).strip() != env_chat_id:
+        _record_telegram_send(source, chat_id, text, False, 'skipped: not the configured bot/chat')
+        return False, None, 'not the configured bot/chat'
     if len(text) > 4000:
         text = text[:3997] + '...'
     payload = {'chat_id': chat_id, 'text': text, 'disable_web_page_preview': True,
@@ -7156,18 +7222,14 @@ def _fetch_telegram_error_alert_target_quietly():
         ensure_telegram_settings_schema()
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
-        cursor.execute(
-            "SELECT bot_token, chat_id, is_active, notify_error_logs FROM telegram_settings WHERE id = 1"
-        )
+        cursor.execute("SELECT notify_error_logs FROM telegram_settings WHERE id = 1")
         row = cursor.fetchone() or {}
         cursor.close()
         conn.close()
 
-        is_active = _bool_from_db(row.get('is_active'))
-        notify_enabled = _bool_from_db(row.get('notify_error_logs'))
-        bot_token = (row.get('bot_token') or '').strip()
-        chat_id = (row.get('chat_id') or '').strip()
-        if not (is_active and notify_enabled and bot_token and chat_id):
+        notify_enabled = _bool_from_db(row.get('notify_error_logs', 1))
+        bot_token, chat_id = telegram_credentials()
+        if not (notify_enabled and bot_token and chat_id):
             return None
         return {
             'bot_token': bot_token,
@@ -10734,18 +10796,20 @@ def submit_testimonial():
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
         
-        # Check if this name exists in our requests table (existing customer)
-        # Use case-insensitive comparison and look for exact or partial match
-        cursor.execute("""
-            SELECT DISTINCT name
-            FROM requests
-            WHERE LOWER(TRIM(name)) = LOWER(TRIM(%s))
-            LIMIT 1
-        """, (name,))
-        
-        existing_customer = cursor.fetchone()
+        # Every review is checked by a person before it is published (DMCC Act 2024: reasonable
+        # steps to make sure reviews are genuine). "Verified customer" needs both the name and
+        # the email to match a booking, and only tells the moderator it is likely genuine.
+        existing_customer = None
+        if email:
+            cursor.execute("""
+                SELECT 1
+                FROM requests
+                WHERE LOWER(TRIM(name)) = LOWER(TRIM(%s)) AND LOWER(TRIM(email)) = LOWER(TRIM(%s))
+                LIMIT 1
+            """, (name, email))
+            existing_customer = cursor.fetchone()
         is_verified = existing_customer is not None
-        status = 'approved' if is_verified else 'pending'
+        status = 'pending'
 
         # is_verified_customer is a smallint/tinyint column on both engines,
         # so send 1/0 — a Python bool becomes a Postgres boolean and won't cast.
@@ -10764,20 +10828,12 @@ def submit_testimonial():
         cursor.close()
         conn.close()
         
-        if is_verified:
-            return jsonify({
-                'message': 'Thank you! Your review has been published.',
-                'status': 'approved',
-                'is_verified': True,
-                'id': testimonial_id
-            }), 201
-        else:
-            return jsonify({
-                'message': 'Thank you! Your review will be published after verification.',
-                'status': 'pending',
-                'is_verified': False,
-                'id': testimonial_id
-            }), 201
+        return jsonify({
+            'message': 'Thank you! Your review will appear on the site once our team has checked it.',
+            'status': 'pending',
+            'is_verified': is_verified,
+            'id': testimonial_id
+        }), 201
             
     except Exception as e:
         app.logger.error(f'Error submitting testimonial: {e}')
@@ -14789,14 +14845,11 @@ def admin_telegram_settings():
         form_values = request.form.to_dict()
         try:
             telegram_settings = update_telegram_settings(form_values)
-            success_message = 'Telegram settings updated successfully.'
+            success_message = 'Notification preferences saved.'
         except ValueError as exc:
             error_message = str(exc)
             telegram_settings = {
-                'id': telegram_settings.get('id', 1),
-                'bot_token': sanitize_text(form_values.get('bot_token'), 255),
-                'chat_id': sanitize_text(form_values.get('chat_id'), 128),
-                'is_active': str_to_bool(form_values.get('is_active')),
+                **telegram_settings,
                 'notify_email_success': str_to_bool(form_values.get('notify_email_success')),
                 'notify_email_error': str_to_bool(form_values.get('notify_email_error')),
                 'notify_admin_login': str_to_bool(form_values.get('notify_admin_login')),
@@ -14814,8 +14867,14 @@ def admin_telegram_settings():
         telegram_settings=telegram_settings,
         success_message=success_message,
         error_message=error_message,
-        sent_log=fetch_telegram_message_log(limit=50)
+        sent_log=fetch_telegram_message_log(limit=50),
+        telegram_chat_masked=_mask_chat_id(telegram_settings.get('chat_id'))
     )
+
+
+def _mask_chat_id(chat_id):
+    chat_id = str(chat_id or '')
+    return chat_id if len(chat_id) <= 6 else f"{chat_id[:3]}...{chat_id[-3:]}"
 
 
 @app.route('/admin/branding', methods=['GET', 'POST'])
@@ -16059,9 +16118,7 @@ def telegram_webhook(token):
     try:
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
-        cursor.execute("SELECT bot_token, is_active FROM telegram_settings WHERE id = 1")
-        tg_settings = cursor.fetchone() or {}
-        cursor.execute("SELECT telegram_ai_enabled, allowed_chat_ids FROM ai_settings WHERE id = 1")
+        cursor.execute("SELECT telegram_ai_enabled FROM ai_settings WHERE id = 1")
         ai_settings = cursor.fetchone() or {}
         cursor.close()
         conn.close()
@@ -16069,12 +16126,14 @@ def telegram_webhook(token):
         app.logger.exception('telegram_webhook: failed to load settings')
         return jsonify({'ok': True})
 
-    bot_token = (tg_settings.get('bot_token') or '').strip()
-    if not bot_token or not hmac.compare_digest(bot_token, (token or '').strip()):
-        return jsonify({'error': 'Invalid token'}), 403
-
-    if not tg_settings.get('is_active'):
+    bot_token, owner_chat_id = telegram_credentials()
+    if not bot_token or not owner_chat_id:
         return jsonify({'ok': True})
+    path_ok = hmac.compare_digest(telegram_webhook_path_secret(bot_token), (token or '').strip())
+    header_ok = hmac.compare_digest(telegram_webhook_header_secret(bot_token),
+                                    request.headers.get('X-Telegram-Bot-Api-Secret-Token', ''))
+    if not (path_ok and header_ok):
+        return jsonify({'error': 'Invalid token'}), 403
 
     update = request.get_json(silent=True) or {}
     if _telegram_update_already_seen(update.get('update_id')):
@@ -16087,11 +16146,12 @@ def telegram_webhook(token):
     username = sender.get('username') or 'Unknown'
     first_name = sender.get('first_name') or ''
 
-    if not text or not chat_id:
+    # Only the configured chat may use the bot; everyone else is ignored without a reply
+    if not text or chat_id != owner_chat_id:
         return jsonify({'ok': True})
 
     TELEGRAM_EXECUTOR.submit(
-        _process_telegram_message, bot_token, chat_id, text, username, first_name, dict(tg_settings), dict(ai_settings)
+        _process_telegram_message, bot_token, chat_id, text, username, first_name, {}, dict(ai_settings)
     )
     return jsonify({'ok': True})
 
@@ -16099,15 +16159,6 @@ def telegram_webhook(token):
 def _process_telegram_message(bot_token, chat_id, text, username, first_name, tg_settings, ai_settings):
     with app.app_context():
         try:
-            allowed_ids = [cid.strip() for cid in (ai_settings.get('allowed_chat_ids') or '').split(',') if cid.strip()]
-            if allowed_ids and chat_id not in allowed_ids:
-                send_telegram_message(bot_token, chat_id,
-                    "⛔ You are not authorized to use this bot.\n\n"
-                    f"Your Chat ID: <code>{tg_escape(chat_id)}</code>\n"
-                    "Share this ID with the admin to get access."
-                )
-                return
-
             if text.startswith('/'):
                 response = handle_telegram_command(text, chat_id, username, first_name, tg_settings, ai_settings)
             elif ai_settings.get('telegram_ai_enabled'):
@@ -16274,7 +16325,7 @@ def get_system_status_for_telegram() -> str:
         "📊 <b>System Status</b>\n\n"
         f"📝 Total Requests: {total}\n"
         f"⏳ Pending: {status_counts.get('pending', 0)}\n"
-        f"🔄 In Progress: {status_counts.get('in_progress', 0)}\n"
+        f"🔄 Confirmed: {status_counts.get('in_progress', 0)}\n"
         f"✅ Completed: {status_counts.get('completed', 0)}\n"
         f"❌ Cancelled: {status_counts.get('cancelled', 0)}\n"
         f"📋 Survey Needed: {status_counts.get('survey_needed', 0)}\n\n"
@@ -16429,75 +16480,84 @@ def update_request_for_telegram(ref_id: str, new_status: str) -> str:
     return f"❌ Request not found: {tg_escape(ref_id)}"
 
 
+def _telegram_public_base_url():
+    base = (app.config.get('PUBLIC_BASE_URL') or os.getenv('PUBLIC_BASE_URL') or os.getenv('SITE_URL')
+            or 'https://done-wellcleaninglimited.org').strip().rstrip('/')
+    if base.startswith('http://'):
+        base = 'https://' + base[len('http://'):]
+    return base
+
+
+def telegram_expected_webhook_url(bot_token):
+    return f"{_telegram_public_base_url()}/telegram/webhook/{telegram_webhook_path_secret(bot_token)}"
+
+
+def register_telegram_webhook(force=False):
+    """Point the bot at this site. Returns (ok, message). No-op when already registered."""
+    bot_token, chat_id = telegram_credentials()
+    if not bot_token or not chat_id:
+        return False, 'TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are not set in the environment.'
+    webhook_url = telegram_expected_webhook_url(bot_token)
+    api = f"https://api.telegram.org/bot{bot_token}"
+    if not force:
+        info = requests.get(f"{api}/getWebhookInfo", timeout=10).json()
+        if (info.get('result') or {}).get('url') == webhook_url:
+            return True, 'Webhook already points at this website.'
+    result = requests.post(f"{api}/setWebhook", json={
+        'url': webhook_url,
+        'secret_token': telegram_webhook_header_secret(bot_token),
+        'drop_pending_updates': True,
+        'allowed_updates': ['message', 'edited_message'],
+    }, timeout=10).json()
+    if result.get('ok'):
+        return True, 'Webhook set: the bot now answers in the configured chat.'
+    return False, result.get('description') or 'Telegram refused the webhook.'
+
+
+def _register_telegram_webhook_in_background():
+    if (os.getenv('TELEGRAM_AUTO_WEBHOOK', '1').strip().lower() in ('0', 'false', 'no')
+            or not all(telegram_credentials())):
+        return
+
+    def _run():
+        try:
+            ok, message = register_telegram_webhook()
+            if not ok:
+                app.logger.warning('Telegram webhook registration failed: %s', message)
+        except Exception as exc:
+            app.logger.warning('Telegram webhook registration failed: %s', type(exc).__name__)
+
+    threading.Thread(target=_run, daemon=True).start()
+
+
 @app.route('/admin/api/telegram/set-webhook', methods=['POST'])
 @admin_login_required
 def set_telegram_webhook():
-    """Set Telegram webhook URL"""
-    conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT bot_token FROM telegram_settings WHERE id = 1")
-    settings = cursor.fetchone()
-    cursor.close()
-    conn.close()
-    
-    if not settings or not settings.get('bot_token'):
-        return jsonify({'success': False, 'message': 'Bot token not configured'})
-    
-    bot_token = (settings['bot_token'] or '').strip()
-
-    # Get base URL from request or use provided
-    data = request.get_json(silent=True) or {}
-    base_url = (data.get('base_url') or request.host_url).strip().rstrip('/')
-    # Telegram only accepts HTTPS webhooks
-    if base_url.startswith('http://'):
-        base_url = 'https://' + base_url[len('http://'):]
-
-    webhook_url = f"{base_url}/telegram/webhook/{bot_token}"
-
+    """Re-register the bot's webhook with this website (uses the environment's bot token)."""
     try:
-        # Set webhook via Telegram API; drop any backlog of updates that piled up while it was failing
-        url = f"https://api.telegram.org/bot{bot_token}/setWebhook"
-        response = requests.post(url, json={
-            'url': webhook_url,
-            'drop_pending_updates': True,
-            'allowed_updates': ['message', 'edited_message'],
-        }, timeout=10)
-        result = response.json()
-        
-        if result.get('ok'):
-            return jsonify({
-                'success': True, 
-                'message': 'Webhook set successfully!',
-                'webhook_url': webhook_url
-            })
-        else:
-            return jsonify({
-                'success': False, 
-                'message': result.get('description', 'Failed to set webhook')
-            })
+        ok, message = register_telegram_webhook(force=True)
     except Exception:
         app.logger.exception('set_telegram_webhook failed')
         return jsonify({'success': False, 'message': 'Failed to set webhook. Please try again.'})
+    return jsonify({'success': ok, 'message': message, 'webhook_url': _telegram_public_base_url() + '/telegram/webhook/...'})
 
 
 @app.route('/admin/api/telegram/webhook-info', methods=['GET'])
 @admin_login_required
 def get_telegram_webhook_info():
-    """Get current Telegram webhook info"""
-    conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT bot_token FROM telegram_settings WHERE id = 1")
-    settings = cursor.fetchone()
-    cursor.close()
-    conn.close()
-    
-    if not settings or not settings.get('bot_token'):
-        return jsonify({'success': False, 'message': 'Bot token not configured'})
-    
+    """Current webhook state, with the secret part of the URL hidden."""
+    bot_token, _chat_id = telegram_credentials()
+    if not bot_token:
+        return jsonify({'success': False, 'message': 'TELEGRAM_BOT_TOKEN is not set in the environment.'})
     try:
-        url = f"https://api.telegram.org/bot{settings['bot_token'].strip()}/getWebhookInfo"
-        response = requests.get(url, timeout=10)
-        return jsonify(response.json())
+        response = requests.get(f"https://api.telegram.org/bot{bot_token}/getWebhookInfo", timeout=10)
+        data = response.json()
+        result = data.get('result') or {}
+        url = result.get('url') or ''
+        if url:
+            result['points_here'] = url == telegram_expected_webhook_url(bot_token)
+            result['url'] = url.rsplit('/', 1)[0] + '/...' if '/telegram/webhook/' in url else url
+        return jsonify(data)
     except Exception:
         app.logger.exception('get_telegram_webhook_info failed')
         return jsonify({'success': False, 'message': 'Failed to retrieve webhook info.'})
@@ -16855,6 +16915,7 @@ def admin_api_analytics_detailed():
 
 
 configure_telegram_error_log_handler()
+_register_telegram_webhook_in_background()
 
 
 # SEO, analytics, structured data, static caching/compression (see seo.py)

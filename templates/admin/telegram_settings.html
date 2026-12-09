@@ -253,26 +253,22 @@
             <form method="post" novalidate>
                 <div class="form-grid">
                     <div class="form-group">
-                        <label for="bot_token">Bot Token</label>
-                        <input type="text" name="bot_token" id="bot_token" value="{{ telegram_settings.bot_token }}" autocomplete="off" spellcheck="false">
-                        <p class="help-text">Create a bot with @BotFather and paste the token here. Keep it private.</p>
+                        <label>Connection</label>
+                        {% if telegram_settings.is_active %}
+                        <p style="margin:0;color:var(--success);font-weight:600;">Connected</p>
+                        <p class="help-text" style="margin:0;">Alerts go to chat {{ telegram_chat_masked }} only.</p>
+                        {% else %}
+                        <p style="margin:0;color:var(--error);font-weight:600;">Not connected</p>
+                        <p class="help-text" style="margin:0;">Telegram is switched off until both variables below are set.</p>
+                        {% endif %}
                     </div>
                     <div class="form-group">
-                        <label for="chat_id">Chat ID</label>
-                        <input type="text" name="chat_id" id="chat_id" value="{{ telegram_settings.chat_id }}" autocomplete="off" spellcheck="false">
-                        <p class="help-text">Use your bot to obtain the numeric chat ID where alerts should be delivered.</p>
+                        <label>Where it is set</label>
+                        <p class="help-text" style="margin:0;">The bot token and chat ID are set in the Render environment as <code>TELEGRAM_BOT_TOKEN</code> and <code>TELEGRAM_CHAT_ID</code>. They can't be changed here, so the bot can't be pointed anywhere else by mistake.</p>
                     </div>
                 </div>
 
                 <div class="toggle-list">
-                    <label class="toggle-item" for="is_active">
-                        <div>
-                            <strong>Enable Telegram alerts</strong>
-                            <small>When enabled, the system will dispatch notifications to the configured chat.</small>
-                        </div>
-                        <input class="checkbox" type="checkbox" name="is_active" id="is_active" value="1" {% if telegram_settings.is_active %}checked{% endif %}>
-                    </label>
-
                     <label class="toggle-item" for="notify_email_success">
                         <div>
                             <strong>Email delivery success</strong>
@@ -315,7 +311,7 @@
                 </div>
 
                 <div class="button-row">
-                    <button class="btn btn-primary" type="submit">Save Telegram Settings</button>
+                    <button class="btn btn-primary" type="submit">Save Notification Preferences</button>
                 </div>
             </form>
         </section>

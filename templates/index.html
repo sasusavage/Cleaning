@@ -609,7 +609,10 @@
                     </div>
                     {% endif %}
                 {% else %}
-                    <p class="text-muted">Testimonials are being gathered. Check back soon.</p>
+                    <div class="testimonials__empty" style="text-align:center;max-width:36rem;margin:0 auto;">
+                        <p class="text-muted" style="margin:0 0 1rem;">We only publish reviews from real customers. Had a clean with us? We'd love to hear how it went.</p>
+                        <a class="button button--primary" href="{{ url_for('leave_review_page') }}">Leave a review</a>
+                    </div>
                 {% endif %}
             </div>
         </section>
