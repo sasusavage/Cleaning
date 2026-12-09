@@ -1,0 +1,126 @@
+/* Cookie consent banner (static/consent.js). Uses the site's tokens from style.css, with the same
+   values as fallbacks for the few pages that don't load style.css. Accept and Reject share one style:
+   refusing is as easy as accepting. */
+.cookie-banner {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 2000;
+    padding: 0 1rem 1rem;
+    pointer-events: none;
+    font-family: 'Inter', Arial, sans-serif;
+}
+
+.cookie-banner[hidden] {
+    display: none;
+}
+
+.cookie-banner__inner {
+    pointer-events: auto;
+    max-width: 960px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 1.25rem 2rem;
+    padding: 1.25rem 1.5rem;
+    background: var(--surface, #ffffff);
+    border: 1px solid var(--border, #e4e7ec);
+    border-radius: var(--radius-large, 16px);
+    box-shadow: var(--shadow-lg, 0 24px 48px -16px rgba(15, 23, 42, 0.22));
+}
+
+.cookie-banner__text {
+    flex: 1 1 auto;
+}
+
+.cookie-banner__title {
+    margin: 0 0 0.35rem;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--text-primary, #0f172a);
+}
+
+.cookie-banner__text p {
+    margin: 0;
+    font-size: 0.9rem;
+    line-height: 1.6;
+    color: var(--text-secondary, #475569);
+}
+
+.cookie-banner__text a {
+    color: var(--brand-green-dark, #15803d);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}
+
+.cookie-banner__actions {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    min-width: 15rem;
+}
+
+.cookie-banner__button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0.7rem 1.35rem;
+    border: 1.5px solid var(--brand-green-dark, #15803d);
+    border-radius: var(--radius-button, 10px);
+    background: var(--brand-green-dark, #15803d);
+    color: #ffffff;
+    font-family: inherit;
+    font-weight: 600;
+    font-size: 0.9375rem;
+    line-height: 1.2;
+    cursor: pointer;
+    transition: background-color var(--transition-fast, 180ms ease), border-color var(--transition-fast, 180ms ease);
+}
+
+.cookie-banner__button:hover {
+    background: var(--brand-green-darker, #166534);
+    border-color: var(--brand-green-darker, #166534);
+}
+
+.cookie-banner__button:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring, 0 0 0 3px #ffffff, 0 0 0 5px #1d4ed8);
+}
+
+/* The floating chat button would sit on top of the banner's buttons; it comes back once a choice is made */
+body.cookie-banner-open .fab-container {
+    display: none !important;
+}
+
+/* Footer and cookie-policy "Cookie settings" control: reads as a link */
+.cookie-settings-link {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
+}
+
+@media (max-width: 720px) {
+    .cookie-banner {
+        padding: 0 0.75rem 0.75rem;
+    }
+
+    .cookie-banner__inner {
+        flex-direction: column;
+        align-items: stretch;
+        padding: 1.1rem 1.1rem 1.2rem;
+    }
+
+    .cookie-banner__actions {
+        min-width: 0;
+    }
+}

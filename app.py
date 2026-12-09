@@ -206,16 +206,16 @@ def _add_security_headers(response):
     # Referrer policy
     response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
     # Content Security Policy — restrict resource loading to own origin + known CDNs
-    # (GA4 = googletagmanager/google-analytics, consent banner = termly.io; both only load when configured, see seo.py)
+    # (GA4 = googletagmanager/google-analytics; only loaded after cookie consent, see static/consent.js)
     response.headers.setdefault(
         'Content-Security-Policy',
         "default-src 'self'; "
-        "script-src 'self' 'unsafe-inline' blob: https://js.stripe.com https://maps.googleapis.com https://app.termly.io https://*.termly.io https://www.googletagmanager.com https://cdn.jsdelivr.net https://api.tomtom.com; "
+        "script-src 'self' 'unsafe-inline' blob: https://js.stripe.com https://maps.googleapis.com https://www.googletagmanager.com https://cdn.jsdelivr.net https://api.tomtom.com; "
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://api.tomtom.com; "
         "font-src 'self' https://fonts.gstatic.com; "
-        "img-src 'self' data: blob: https://res.cloudinary.com https://maps.gstatic.com https://maps.googleapis.com https://*.tile.openstreetmap.org https://api.tomtom.com https://*.api.tomtom.com https://images.unsplash.com https://*.google-analytics.com https://*.googletagmanager.com https://*.termly.io; "
-        "frame-src https://js.stripe.com https://www.google.com https://www.openstreetmap.org https://*.termly.io; "
-        "connect-src 'self' blob: https://api.stripe.com https://api.tomtom.com https://*.api.tomtom.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.termly.io; "
+        "img-src 'self' data: blob: https://res.cloudinary.com https://maps.gstatic.com https://maps.googleapis.com https://*.tile.openstreetmap.org https://api.tomtom.com https://*.api.tomtom.com https://images.unsplash.com https://*.google-analytics.com https://*.googletagmanager.com; "
+        "frame-src https://js.stripe.com https://www.google.com https://www.openstreetmap.org; "
+        "connect-src 'self' blob: https://api.stripe.com https://api.tomtom.com https://*.api.tomtom.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; "
         "worker-src 'self' blob:; "
         "media-src 'self' data:; "
         "object-src 'none'; "
@@ -5673,6 +5673,21 @@ def _dm_fix_careers_title_and_insurance_placeholder(cursor):
         )
 
 
+def _dm_homepage_heading_keywords(cursor):
+    """Homepage H1 said only the company name. Search engines weigh the H1, so lead with what
+    and where ('Professional Cleaners in Stevenage & Hertfordshire') and move the company name
+    into the small label above it (it said 'Welcome To'). Only touches the unedited wording."""
+    cursor.execute(
+        """
+        UPDATE hero_content
+        SET editorial_label = 'Done-Well Cleaning Limited',
+            title = 'Professional Cleaners in Stevenage & Hertfordshire'
+        WHERE TRIM(title) ILIKE 'Done-Well Cleaning Limited'
+          AND (editorial_label IS NULL OR TRIM(editorial_label) ILIKE 'Welcome to')
+        """
+    )
+
+
 _DATA_MIGRATIONS = [
     ('2026_11_tier_min_hours_from_names', _dm_tier_min_hours_from_names),
     ('2026_11_room_names_staff_labels', _dm_clean_room_names_and_staff_labels),
@@ -5681,6 +5696,7 @@ _DATA_MIGRATIONS = [
     ('2026_11_merge_domestic_why_cards', _dm_merge_domestic_why_cards),
     ('2026_12_remove_sample_testimonials', _dm_remove_sample_testimonials),
     ('2026_12_careers_title_insurance_placeholder', _dm_fix_careers_title_and_insurance_placeholder),
+    ('2026_12_homepage_heading_keywords', _dm_homepage_heading_keywords),
 ]
 _data_migrations_done = False
 _data_migrations_lock = threading.Lock()

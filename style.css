@@ -7253,6 +7253,14 @@ main > section.testimonials:nth-of-type(even) {
     color: #ffffff;
 }
 
+.footer__legal .cookie-settings-link {
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.footer__legal .cookie-settings-link:hover {
+    color: #ffffff;
+}
+
 /* ── Services page ── */
 .services-hero {
     padding: clamp(3.5rem, 2.5rem + 4vw, 6rem) var(--section-pad-x);

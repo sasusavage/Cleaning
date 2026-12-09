@@ -25,7 +25,7 @@
         h1 { color: #1e3a5f; font-size: 26px; margin-top: 0; }
         h2 { color: #1e3a5f; font-size: 17px; }
         p, li { color: #4b5563; font-size: 14px; line-height: 1.7; }
-        a { color: #1d4ed8; }
+        a, .cookie-settings-link { color: #1d4ed8; }
         ul { padding-left: 1.5rem; }
         li { margin-bottom: 0.35rem; }
         .subtitle { color: #6b7280; font-size: 13px; font-weight: 600; margin-bottom: 1.5rem; }
@@ -46,7 +46,7 @@
     <main class="policy-wrap">
         <div class="policy-card">
             <h1>COOKIE POLICY</h1>
-            <p class="subtitle">Last updated March 29, 2026</p>
+            <p class="subtitle">Last updated December 9, 2026</p>
 
             <p>This Cookie Policy explains how <strong>Done-Well Cleaning Limited</strong> ("we", "us", or "our") uses cookies and similar tracking technologies when you visit our website at <a href="https://done-wellcleaninglimited.org">https://done-wellcleaninglimited.org</a>.</p>
 
@@ -54,7 +54,7 @@
             <p>Cookies are small data files that are placed on your computer or mobile device when you visit a website. Cookies are widely used by website owners in order to make their websites work, or to work more efficiently, as well as to provide reporting information.</p>
 
             <h2>Why Do We Use Cookies?</h2>
-            <p>We use first-party and third-party cookies for several reasons. Some cookies are required for technical reasons in order for our website to operate, and we refer to these as "essential" or "strictly necessary" cookies. Other cookies enable us to track and target the interests of our users to enhance the experience on our website. Third parties serve cookies through our website for analytics and other purposes.</p>
+            <p>We use first-party and third-party cookies for several reasons. Some cookies are required for technical reasons in order for our website to operate, and we refer to these as "essential" or "strictly necessary" cookies. Other cookies, used only if you allow them, help us understand how the website is used so we can improve it.</p>
 
             <h2>Types of Cookies We Use</h2>
             <table>
@@ -62,23 +62,21 @@
                     <tr><th>Type</th><th>Purpose</th><th>Duration</th></tr>
                 </thead>
                 <tbody>
-                    <tr><td><strong>Essential</strong></td><td>Required for the website to function (session management, security). Cannot be disabled.</td><td>Session</td></tr>
-                    <tr><td><strong>Analytics</strong></td><td>Help us understand how visitors interact with our website (e.g. page views, traffic sources).</td><td>Up to 2 years</td></tr>
-                    <tr><td><strong>Functional</strong></td><td>Remember your preferences and settings to improve your experience.</td><td>Up to 1 year</td></tr>
-                    <tr><td><strong>Marketing</strong></td><td>Used to deliver relevant advertisements and track campaign effectiveness.</td><td>Up to 90 days</td></tr>
+                    <tr><td><strong>Essential</strong></td><td>Keep the site working and secure: your booking and sign-in session, and <code>dw_consent</code>, which remembers your cookie choice. These cannot be switched off.</td><td>Session; <code>dw_consent</code> 6 months</td></tr>
+                    <tr><td><strong>Analytics</strong></td><td>Google Analytics (<code>_ga</code>, <code>_ga_*</code>) shows us how visitors use the site, such as which pages are viewed and how people found us. Only set if you press "Accept analytics cookies".</td><td>Up to 2 years</td></tr>
                 </tbody>
             </table>
 
             <h2>Third-Party Cookies</h2>
-            <p>In addition to our own cookies, we may also use various third-party cookies to report usage statistics of the website, deliver advertisements on and through the website, and so on. These include:</p>
+            <p>We do not use advertising or marketing cookies. The third parties below may set cookies when you use the related feature:</p>
             <ul>
                 <li><strong>Stripe</strong> — Payment processing. See <a href="https://stripe.com/gb/privacy" target="_blank">Stripe's Privacy Policy</a>.</li>
                 <li><strong>Google Maps</strong> — Location and travel distance features.</li>
-                <li><strong>Termly</strong> — Cookie consent management.</li>
+                <li><strong>Google Analytics</strong> — Website statistics, only if you accept analytics cookies. See <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google's Privacy Policy</a>.</li>
             </ul>
 
             <h2>How Can You Control Cookies?</h2>
-            <p>You have the right to decide whether to accept or reject cookies (other than strictly necessary cookies). You can exercise your cookie rights by clicking on the <a href="#" class="termly-display-preferences">Cookie Preferences</a> link to update your preferences at any time.</p>
+            <p>You have the right to decide whether to accept or reject cookies (other than strictly necessary cookies). You can change your choice at any time{% if seo.ga4_id %} with <button type="button" class="cookie-settings-link" data-cookie-settings>Cookie settings</button>, also linked at the bottom of our homepage{% endif %}. If you reject analytics cookies after accepting them, we delete the Google Analytics cookies from your browser.</p>
             <p>You can also set or amend your web browser controls to accept or refuse cookies. As the means by which you can refuse cookies through your web browser controls vary from browser to browser, you should visit your browser's help menu for more information.</p>
 
             <h2>Updates to This Policy</h2>

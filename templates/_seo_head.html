@@ -8,7 +8,7 @@
 {%- endif %}
 {%- if seo.ga4_id %}
     <script>
-        // Google Consent Mode v2: no analytics/ads cookies until the visitor accepts them in the consent banner.
+        // Google Consent Mode v2: everything denied by default; consent.js grants analytics only after "Accept".
         window.dataLayer = window.dataLayer || [];
         function gtag(){dataLayer.push(arguments);}
         gtag('consent', 'default', {ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied', wait_for_update: 500});
@@ -17,11 +17,10 @@
         gtag('config', '{{ seo.ga4_id }}');
     </script>
 {%- endif %}
-{%- if seo.termly_id %}
-    <script src="https://app.termly.io/resource-blocker/{{ seo.termly_id }}?autoBlock=on"></script>
-{%- endif %}
 {%- if seo.ga4_id %}
-    <script async src="https://www.googletagmanager.com/gtag/js?id={{ seo.ga4_id }}" data-categories="analytics"></script>
+    {#- Cookie banner: Google's script is only loaded by consent.js after the visitor accepts analytics cookies #}
+    <link rel="stylesheet" href="{{ url_for('static', filename='static/consent.css') }}">
+    <script src="{{ url_for('static', filename='static/consent.js') }}" data-ga-id="{{ seo.ga4_id }}" defer></script>
 {%- endif %}
     <link rel="icon" href="{{ url_for('favicon') }}" sizes="any">
     <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('favicon_asset', filename='favicon-32x32.png') }}">

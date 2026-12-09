@@ -7,8 +7,7 @@ Everything here is wired in by ``init_seo(app, ...)`` at the end of app.py:
     GOOGLE_SITE_VERIFICATION       content of Google Search Console's <meta name="google-site-verification">
     BING_SITE_VERIFICATION         content of Bing Webmaster Tools' <meta name="msvalidate.01">
     GA4_MEASUREMENT_ID             Google Analytics 4 id (G-XXXXXXXXXX); loads with Consent Mode v2, all storage denied
-                                   until the consent banner grants it
-    TERMLY_WEBSITE_UUID            Termly consent-banner (resource blocker) id; the script is omitted when unset
+                                   until the visitor accepts the cookie banner (static/consent.js)
     INDEXNOW_KEY                   IndexNow key (8-128 chars a-z A-Z 0-9 -); served at /<key>.txt and used to ping Bing/Yandex
 * Template helpers: ``seo`` (settings), ``jsonld()`` and the ``seo_*`` structured-data builders, ``cld`` image filters.
 * Static files: only web asset types are served from the app root, versioned URLs (?v=<hash>) get a one-year
@@ -86,11 +85,6 @@ class SeoSettings:
     def ga4_id(self):
         value = _env('GA4_MEASUREMENT_ID').upper()
         return value if re.fullmatch(r'G-[A-Z0-9]{4,20}', value) else ''
-
-    @property
-    def termly_id(self):
-        value = _env('TERMLY_WEBSITE_UUID').lower()
-        return value if re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', value) else ''
 
     @property
     def indexnow_key(self):
