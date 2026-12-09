@@ -41,7 +41,7 @@
         .job-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 3rem; align-items: start; }
         .job-eyebrow { font-size: 0.8125rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--brand-green-dark); font-weight: 700; margin: 0 0 0.75rem; }
         .job-title { font-size: clamp(1.75rem, 1.2rem + 2vw, 2.75rem); line-height: 1.12; letter-spacing: -0.025em; color: var(--text-primary); margin: 0 0 1.25rem; }
-        .job-image { width: 100%; max-height: 340px; object-fit: cover; border-radius: var(--radius-large); margin: 0 0 1.5rem; }
+        .job-image { width: 100%; height: auto; aspect-ratio: 16 / 9; max-height: 340px; object-fit: cover; border-radius: var(--radius-large); margin: 0 0 1.5rem; }
         .job-description { font-size: 1.02rem; line-height: 1.75; color: var(--text-primary); white-space: pre-line; margin: 0 0 2rem; }
         .job-section-title { font-size: 1.15rem; margin: 0 0 0.75rem; color: var(--text-primary); }
         .job-facts { list-style: none; padding: 0; margin: 0 0 2rem; display: grid; gap: 0.75rem; }
@@ -79,7 +79,7 @@
                     <p class="job-eyebrow">Vacancy</p>
                     <h1 class="job-title">{{ job.title }}</h1>
                     {% if _job_img_raw %}
-                    <img class="job-image" src="{{ _job_img_raw }}" alt="">
+                    <img class="job-image" src="{{ _job_img_raw }}" alt="{{ job.title }} at Done-Well Cleaning" width="1280" height="720" fetchpriority="high">
                     {% endif %}
                     {% if job.description %}
                     <p class="job-description">{{ job.description }}</p>

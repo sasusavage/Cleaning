@@ -533,7 +533,7 @@
                     {% endif %}
                     <a class="button button--primary" href="/services">See services &amp; prices</a>
                 </div>
-                <div class="coverage-map__media" aria-label="Service coverage map">
+                <div class="coverage-map__media" role="region" aria-label="Service coverage map">
                     {% set _tomtom_key = (travel_settings.tomtom_api_key if travel_settings and travel_settings.tomtom_api_key else '') %}
                     {% if _tomtom_key %}
                     <div
@@ -686,7 +686,7 @@
                         <p>{{ job.description | truncate(220) }}</p>
                         <a class="careers-card__details" href="{{ url_for('job_detail', job_id=job.id) }}">View role details<span class="sr-only"> for {{ job.title }}</span></a>
                         <div class="careers-card__actions">
-                            <button type="button" class="button button--ghost careers-card__apply" data-job="{{ job.title }}" aria-label="Apply for {{ job.title }}">Apply Now</button>
+                            <button type="button" class="button button--ghost careers-card__apply" data-job="{{ job.title }}" aria-label="Apply Now for {{ job.title }}">Apply Now</button>
                             <button type="button" class="button button--ghost job-share-btn" data-job-title="{{ job.title }}" data-job-id="{{ job.id }}" aria-label="Share {{ job.title }}" title="Share this role">
                                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
                             </button>
@@ -711,7 +711,7 @@
                         <p>{{ job.description | truncate(220) }}</p>
                         <a class="careers-card__details" href="{{ url_for('job_detail', job_id=job.id) }}">View role details<span class="sr-only"> for {{ job.title }}</span></a>
                         <div class="careers-card__actions">
-                            <button type="button" class="button button--ghost careers-card__apply" data-job="{{ job.title }}" aria-label="Apply for {{ job.title }}">Apply Now</button>
+                            <button type="button" class="button button--ghost careers-card__apply" data-job="{{ job.title }}" aria-label="Apply Now for {{ job.title }}">Apply Now</button>
                             <button type="button" class="button button--ghost job-share-btn" data-job-title="{{ job.title }}" data-job-id="{{ job.id }}" aria-label="Share {{ job.title }}" title="Share this role">
                                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
                             </button>
