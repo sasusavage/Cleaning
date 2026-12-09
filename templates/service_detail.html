@@ -7,7 +7,7 @@
     {% set company_name = site_settings.company_name if site_settings and site_settings.company_name else 'Clean Co.' %}
     {% set company_logo = site_settings.logo_path if site_settings and site_settings.logo_path else '' %}
     {% set company_logo_url = (company_logo | media_url) if company_logo else '' %}
-    {% set _page_title = service.name ~ ' in Stevenage & Herts | Done-Well Cleaning' %}
+    {% set _page_title = seo_service_title(service) %}
     {% set _price_bit = (' from £' ~ ('%.2f' | format(service.from_price))) if service.from_price is not none else '' %}
     {% set _svc_desc = seo_meta_description(service.name ~ ' in Stevenage, Hertfordshire & North London' ~ _price_bit ~ '. ' ~ (service.short_description or service.description or 'Professional cleaning by Done-Well Cleaning.') ~ ' DBS-checked, insured cleaners. Book online.') %}
     {% set _canonical = seo.url('/services/' ~ service.id) %}

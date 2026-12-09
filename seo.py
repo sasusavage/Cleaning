@@ -532,6 +532,34 @@ def init_seo(app, *, get_db_connection, fetch_site_settings, fetch_footer_info, 
     def meta_description(text, limit=158):
         return _strip_tags(text, limit)
 
+    _small_words = {'and', 'or', 'of', 'in', 'on', 'to', 'for', 'the', 'a', 'an', 'with', '&'}
+
+    def clean_service_name(service):
+        """Tidy a service name for titles: no trailing dots, title case, and a qualifier that
+        tells same-named services apart (regular contract plans, survey-quoted work)."""
+        name = re.sub(r'\s+', ' ', str((service or {}).get('name') or '')).strip().rstrip('.').strip()
+        name = re.sub(r'\s*-\s*\(', ' (', name)
+        words = name.split(' ')
+        name = ' '.join(w if (w[:1].isupper() or (i and w.lower() in _small_words)) else w[:1].upper() + w[1:]
+                        for i, w in enumerate(words) if w)
+        is_contract = bool((service or {}).get('is_contract')) or (service or {}).get('service_category') == 'contract'
+        if is_contract and not re.match(r'(?i)(regular|recurring|contract)\b', name):
+            name = 'Regular ' + name
+        if (service or {}).get('pricing_type') == 'survey' and 'survey' not in name.lower():
+            name += ' (Survey & Quote)'
+        return name
+
+    def service_title(service):
+        """Page title under ~60 characters so Google shows it whole."""
+        name = clean_service_name(service)
+        for candidate in (f'{name} in Stevenage & Herts | Done-Well Cleaning',
+                          f'{name} in Stevenage | Done-Well Cleaning',
+                          f'{name}, Stevenage | Done-Well Cleaning',
+                          f'{name} | Done-Well Cleaning'):
+            if len(candidate) <= 60:
+                return candidate
+        return f'{name} | Done-Well Cleaning'
+
     @app.context_processor
     def _seo_context():
         return {
@@ -545,6 +573,7 @@ def init_seo(app, *, get_db_connection, fetch_site_settings, fetch_footer_info, 
             'seo_graph_blog_post': seo_graph_blog_post,
             'seo_graph_page': seo_graph_page,
             'seo_meta_description': meta_description,
+            'seo_service_title': service_title,
         }
 
     app.jinja_env.filters['cld_w'] = cloudinary_resize

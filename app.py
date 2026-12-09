@@ -117,6 +117,8 @@ def _block_non_asset_static_files():
     if request.endpoint != 'static':
         return None
     filename = ((request.view_args or {}).get('filename') or '').replace('\\', '/').lstrip('/')
+    if filename.endswith('/'):
+        return None  # 'services/' etc.: seo.py 301s it to the real page, or 404s it
     indexnow_key = (os.getenv('INDEXNOW_KEY') or '').strip()
     if indexnow_key and filename == f'{indexnow_key}.txt':
         return None  # IndexNow key file, answered by seo.py's before_request
@@ -15629,6 +15631,13 @@ def index():
         prebook_discount_enabled=prebook_discount_enabled,
         prebook_discount_percent=prebook_discount_percent
     )
+
+
+@app.route('/jobs')
+@app.route('/careers')
+def jobs_index_redirect():
+    """Job openings are listed in the homepage careers section."""
+    return redirect(url_for('index') + '#careers', code=301)
 
 
 @app.route('/jobs/<int:job_id>')

@@ -15,7 +15,7 @@
     {% set _og_desc = job.description[:200] ~ ('...' if job.description | length > 200 else '') if job.description else 'Join the Done-Well Cleaning team in Stevenage, Hertfordshire. Apply today.' %}
     {% set _page_title = job.title ~ ' Job, Stevenage | Done-Well Cleaning' %}
     <title>{{ _page_title }}</title>
-    <meta name="description" content="{{ _og_desc }}">
+    <meta name="description" content="{{ seo_meta_description(job.title ~ ' job in Stevenage, Hertfordshire with Done-Well Cleaning. ' ~ (job.description or '') ~ ' Apply online in about 15 minutes, or download the application form.') }}">
     <meta name="robots" content="index, follow">
     <link rel="canonical" href="{{ _base_url }}/jobs/{{ job.id }}">
     <meta property="og:type" content="website">
