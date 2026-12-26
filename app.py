@@ -800,6 +800,54 @@ def parse_recipient_list(raw_value):
     return [sanitize_email(part) for part in parts if sanitize_email(part)]
 
 
+def email_env_settings():
+    """Email settings supplied through environment variables.
+
+    Empty until RESEND_API_KEY or SMTP_HOST is set, so the saved database
+    settings keep working until then. Once set, the connection comes from the
+    environment only (never mixed with a saved password).
+    """
+    def env(name):
+        return (os.environ.get(name) or '').strip()
+
+    api_key = env('RESEND_API_KEY')
+    host = env('SMTP_HOST')
+    if not (api_key or host):
+        return {}
+
+    provider = env('EMAIL_PROVIDER').lower()
+    if provider not in ('smtp', 'resend'):
+        provider = 'resend' if api_key else 'smtp'
+    try:
+        port = int(env('SMTP_PORT') or 587)
+    except ValueError:
+        port = 587
+    security = env('SMTP_SECURITY').lower()
+    if security not in ('ssl', 'tls', 'none'):
+        security = 'ssl' if port == 465 else 'tls'
+
+    values = {
+        'email_provider': provider,
+        'resend_api_key': api_key,
+        'smtp_host': host,
+        'smtp_port': port,
+        'smtp_username': env('SMTP_USERNAME'),
+        'smtp_password': env('SMTP_PASSWORD'),
+        'use_ssl': int(security == 'ssl'),
+        'use_tls': int(security == 'tls'),
+        'is_active': int(env('EMAIL_ENABLED').lower() not in ('0', 'false', 'no', 'off')),
+    }
+    for field, name in (
+        ('sender_name', 'EMAIL_SENDER_NAME'),
+        ('sender_email', 'EMAIL_SENDER_ADDRESS'),
+        ('reply_to', 'EMAIL_REPLY_TO'),
+        ('admin_recipients', 'EMAIL_ADMIN_RECIPIENTS'),
+    ):
+        if env(name):
+            values[field] = env(name)
+    return values
+
+
 def fetch_email_settings():
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
@@ -812,6 +860,9 @@ def fetch_email_settings():
     row['smtp_password'] = smtp_password
     resend_api_key = decrypt_secret(row.get('resend_api_key_encrypted')) if row.get('resend_api_key_encrypted') else ''
     row['resend_api_key'] = resend_api_key
+    env_values = email_env_settings()
+    row.update(env_values)
+    row['env_managed'] = sorted(env_values)
     row['admin_recipient_list'] = parse_recipient_list(row.get('admin_recipients'))
     # Default to 'smtp' if not set
     row['email_provider'] = (row.get('email_provider') or 'smtp').strip().lower()

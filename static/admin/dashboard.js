@@ -751,7 +751,15 @@ function applyEmailSettingsToForm(settings) {
     setChecked('use_tls')(tlsEnabled);
     setChecked('use_ssl')(sslEnabled);
     setChecked('is_active')(isActive);
-    
+
+    // Fields supplied by Render environment variables are read-only here
+    const managed = new Set(settings.env_managed || []);
+    Array.from(emailSettingsForm.elements).forEach(field => {
+        if (field.name) field.disabled = managed.has(field.name);
+    });
+    const note = document.getElementById('email-env-note');
+    if (note) note.hidden = managed.size === 0;
+
     // Toggle provider fields visibility
     toggleEmailProviderFields();
 }
